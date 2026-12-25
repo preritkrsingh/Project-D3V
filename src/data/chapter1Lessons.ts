@@ -25,6 +25,10 @@ import { LESSONS_40_41 } from './chapter4/lessons40_41';
 import { LESSONS_42_43 } from './chapter4/lessons42_43';
 import { LESSONS_44_45_46 } from './chapter4/lessons44_45_46';
 
+import { LESSONS_47_48 } from './chapter5/lessons47_48';
+import { LESSONS_49_50 } from './chapter5/lessons49_50';
+import { LESSONS_51_52_53 } from './chapter5/lessons51_52_53';
+
 export const CHAPTER1_LESSONS: Record<string, ChapterLesson> = {
   ...LESSONS_01_02,
   ...LESSONS_03_04,
@@ -59,11 +63,18 @@ export const CHAPTER4_LESSONS: Record<string, ChapterLesson> = {
   ...LESSONS_44_45_46,
 };
 
+export const CHAPTER5_LESSONS: Record<string, ChapterLesson> = {
+  ...LESSONS_47_48,
+  ...LESSONS_49_50,
+  ...LESSONS_51_52_53,
+};
+
 export const CHAPTER_LESSONS: Record<string, ChapterLesson> = {
   ...CHAPTER1_LESSONS,
   ...CHAPTER2_LESSONS,
   ...CHAPTER3_LESSONS,
   ...CHAPTER4_LESSONS,
+  ...CHAPTER5_LESSONS,
 };
 
 export const CHAPTER_IDS_WITH_LESSONS: ReadonlySet<string> = new Set(
