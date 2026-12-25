@@ -1,0 +1,6 @@
+{
+  "name": "Folio — Notes UI Themes",
+  "description": "A multi-theme read-only notes interface preview featuring five distinct UI themes, light and dark modes in settings, and realistic sample notes.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
