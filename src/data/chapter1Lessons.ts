@@ -29,6 +29,38 @@ import { LESSONS_47_48 } from './chapter5/lessons47_48';
 import { LESSONS_49_50 } from './chapter5/lessons49_50';
 import { LESSONS_51_52_53 } from './chapter5/lessons51_52_53';
 
+import { LESSONS_54_55 } from './chapter6/lessons54_55';
+import { LESSONS_56_57 } from './chapter6/lessons56_57';
+import { LESSONS_58_59 } from './chapter6/lessons58_59';
+
+import { LESSONS_60_62 } from './chapter7/lessons60_62';
+import { LESSONS_63_66 } from './chapter7/lessons63_66';
+import { LESSONS_67_69 } from './chapter7/lessons67_69';
+import { LESSONS_70_72 } from './chapter7/lessons70_72';
+
+import { LESSONS_73_75 } from './chapter8/lessons73_75';
+import { LESSONS_76_78 } from './chapter8/lessons76_78';
+import { LESSONS_79_80 } from './chapter8/lessons79_80';
+import { LESSONS_81_82 } from './chapter8/lessons81_82';
+
+import { LESSONS_83_85 } from './chapter9/lessons83_85';
+import { LESSONS_86_88 } from './chapter9/lessons86_88';
+import { LESSONS_90_92 } from './chapter9/lessons90_92';
+
+import { LESSONS_94_97 } from './chapter10/lessons94_97';
+import { LESSONS_98_100 } from './chapter10/lessons98_100';
+import { LESSONS_102_104 } from './chapter10/lessons102_104';
+import { LESSONS_105_108 } from './chapter10/lessons105_108';
+
+import { LESSONS_109_111 } from './chapter11/lessons109_111';
+import { LESSONS_112_114 } from './chapter11/lessons112_114';
+import { LESSONS_115_117 } from './chapter11/lessons115_117';
+import { LESSONS_118_119 } from './chapter11/lessons118_119';
+
+import { LESSONS_121_122 } from './chapter12/lessons121_122';
+import { LESSONS_123_124 } from './chapter12/lessons123_124';
+import { LESSONS_125_127 } from './chapter12/lessons125_127';
+
 export const CHAPTER1_LESSONS: Record<string, ChapterLesson> = {
   ...LESSONS_01_02,
   ...LESSONS_03_04,
@@ -69,12 +101,65 @@ export const CHAPTER5_LESSONS: Record<string, ChapterLesson> = {
   ...LESSONS_51_52_53,
 };
 
+export const CHAPTER6_LESSONS: Record<string, ChapterLesson> = {
+  ...LESSONS_54_55,
+  ...LESSONS_56_57,
+  ...LESSONS_58_59,
+};
+
+export const CHAPTER7_LESSONS: Record<string, ChapterLesson> = {
+  ...LESSONS_60_62,
+  ...LESSONS_63_66,
+  ...LESSONS_67_69,
+  ...LESSONS_70_72,
+};
+
+export const CHAPTER8_LESSONS: Record<string, ChapterLesson> = {
+  ...LESSONS_73_75,
+  ...LESSONS_76_78,
+  ...LESSONS_79_80,
+  ...LESSONS_81_82,
+};
+
+export const CHAPTER9_LESSONS: Record<string, ChapterLesson> = {
+  ...LESSONS_83_85,
+  ...LESSONS_86_88,
+  ...LESSONS_90_92,
+};
+
+export const CHAPTER10_LESSONS: Record<string, ChapterLesson> = {
+  ...LESSONS_94_97,
+  ...LESSONS_98_100,
+  ...LESSONS_102_104,
+  ...LESSONS_105_108,
+};
+
+export const CHAPTER11_LESSONS: Record<string, ChapterLesson> = {
+  ...LESSONS_109_111,
+  ...LESSONS_112_114,
+  ...LESSONS_115_117,
+  ...LESSONS_118_119,
+};
+
+export const CHAPTER12_LESSONS: Record<string, ChapterLesson> = {
+  ...LESSONS_121_122,
+  ...LESSONS_123_124,
+  ...LESSONS_125_127,
+};
+
 export const CHAPTER_LESSONS: Record<string, ChapterLesson> = {
   ...CHAPTER1_LESSONS,
   ...CHAPTER2_LESSONS,
   ...CHAPTER3_LESSONS,
   ...CHAPTER4_LESSONS,
   ...CHAPTER5_LESSONS,
+  ...CHAPTER6_LESSONS,
+  ...CHAPTER7_LESSONS,
+  ...CHAPTER8_LESSONS,
+  ...CHAPTER9_LESSONS,
+  ...CHAPTER10_LESSONS,
+  ...CHAPTER11_LESSONS,
+  ...CHAPTER12_LESSONS,
 };
 
 export const CHAPTER_IDS_WITH_LESSONS: ReadonlySet<string> = new Set(
