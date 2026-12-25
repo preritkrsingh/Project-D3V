@@ -54,7 +54,11 @@ export type DiagramVariant =
   | 'stringbuilder-capacity'
   | 'text-block-indent'
   | 'regex-backtracking'
-  | 'datetime-types-map';
+  | 'datetime-types-map'
+  | 'exception-hierarchy-tree'
+  | 'try-catch-finally-flow'
+  | 'twr-suppressed-flow'
+  | 'logging-mdc-pipeline';
 
 export type LessonBlock =
   | { type: 'heading'; id: string; text: string }

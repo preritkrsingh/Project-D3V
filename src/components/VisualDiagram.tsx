@@ -2862,6 +2862,518 @@ function DateTimeTypesMapDiagram() {
   );
 }
 
+/* 24. Throwable & Exception Hierarchy Explorer (Interactive) */
+type ExNodeId = 'throwable' | 'error' | 'checked' | 'runtime';
+
+const EX_NODES: Record<
+  ExNodeId,
+  {
+    title: string;
+    rule: string;
+    catchPolicy: string;
+    examples: string;
+    note: string;
+  }
+> = {
+  throwable: {
+    title: 'java.lang.Throwable (Checked)',
+    rule: 'Root of all throwable types (implements Serializable). Throwable itself and direct subclasses outside Error/RuntimeException are CHECKED. Only Throwable subclasses can be thrown or caught.',
+    catchPolicy: 'Almost never catch raw Throwable (swallows fatal JVM Errors like OutOfMemoryError).',
+    examples: 'Throwable(String message, Throwable cause)',
+    note: 'Constructors call fillInStackTrace() unless the 4-arg constructor sets writableStackTrace = false — capturing the call stack is the main allocation/CPU cost.',
+  },
+  error: {
+    title: 'java.lang.Error (Unchecked)',
+    rule: 'Serious JVM/system failures outside normal application control; compiler does not require catching or declaring.',
+    catchPolicy: 'Do NOT catch in business code — let it fail fast and alert/restart (test harnesses intentionally catch AssertionError / AssertionFailedError).',
+    examples: 'VirtualMachineError (OutOfMemoryError, StackOverflowError), LinkageError (NoClassDefFoundError, ExceptionInInitializerError), AssertionError',
+    note: 'VirtualMachineError subclasses indicate the JVM itself is compromised or out of resources.',
+  },
+  checked: {
+    title: 'Checked Exception (Throwable, Exception & subclasses excl. Error/RuntimeException)',
+    rule: 'Compiler enforces Handle-or-Declare (catch or declare throws). Models recoverable external/boundary failures.',
+    catchPolicy: 'Catch only where you can genuinely recover, retry, translate to a domain error, or return a fallback response.',
+    examples: 'IOException, SQLException, InterruptedException, TimeoutException, ParseException',
+    note: 'Traps: lambdas/streams cannot directly throw checked exceptions without wrapping or a helper; InterruptedException requires restoring Thread.currentThread().interrupt()!',
+  },
+  runtime: {
+    title: 'java.lang.RuntimeException (Unchecked)',
+    rule: 'Compiler does NOT require catch or throws. Models programming bugs, violated preconditions, or unrecoverable domain states.',
+    catchPolicy: 'Fix the bug instead of swallowing NPE/IndexOutOfBounds; catch centrally at API boundaries (e.g., HTTP 400/500 handlers).',
+    examples: 'NullPointerException, IllegalArgumentException, IllegalStateException, IndexOutOfBoundsException, ClassCastException, ArithmeticException',
+    note: 'Modern Java frameworks (Spring, JPA) favor unchecked domain exceptions for clean composition with lambdas and streams. (Note: JUnit assertions throw AssertionFailedError, an Error subclass.)',
+  },
+};
+
+function ExceptionHierarchyTreeDiagram() {
+  const [selected, setSelected] = useState<ExNodeId>('checked');
+  const info = EX_NODES[selected];
+
+  const btnStyle = (id: ExNodeId) => ({
+    backgroundColor: selected === id ? 'var(--accent-soft)' : 'var(--bg-input)',
+    borderColor: selected === id ? 'var(--accent)' : 'var(--border-strong)',
+    borderRadius: 'var(--radius-control)',
+  });
+
+  return (
+    <div className="space-y-4">
+      <div className="flex flex-col items-center gap-3">
+        <button
+          type="button"
+          onClick={() => setSelected('throwable')}
+          aria-pressed={selected === 'throwable'}
+          className="px-5 py-2.5 border text-center cursor-pointer transition-all min-w-[210px]"
+          style={btnStyle('throwable')}
+        >
+          <div className="font-mono-tabular text-[13px] font-semibold" style={{ color: 'var(--accent)' }}>
+            Throwable
+          </div>
+          <div className="text-[10.5px] text-[var(--text-muted)]">root (implements Serializable)</div>
+        </button>
+
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 w-full">
+          {(
+            [
+              { id: 'error', label: 'Unchecked · JVM', name: 'Error', sub: 'Do not catch' },
+              { id: 'checked', label: 'Checked · javac enforced', name: 'Exception*', sub: 'Handle or declare' },
+              { id: 'runtime', label: 'Unchecked · bugs/domain', name: 'RuntimeException', sub: 'extends Exception' },
+            ] as const
+          ).map((item) => (
+            <button
+              key={item.id}
+              type="button"
+              onClick={() => setSelected(item.id)}
+              aria-pressed={selected === item.id}
+              className="p-3 border text-left cursor-pointer transition-all"
+              style={btnStyle(item.id)}
+            >
+              <div className="font-mono-tabular text-[10.5px]" style={{ color: 'var(--code-keyword)' }}>
+                {item.label}
+              </div>
+              <div className="font-mono-tabular text-[12.5px] font-semibold text-[var(--text-primary)] mt-0.5">
+                {item.name}
+              </div>
+              <div className="text-[11px] text-[var(--text-muted)] mt-0.5">{item.sub}</div>
+            </button>
+          ))}
+        </div>
+      </div>
+
+      <div
+        key={selected}
+        className="p-4 border space-y-2 animate-answer-in"
+        style={{
+          backgroundColor: 'var(--bg-code)',
+          borderColor: 'var(--border-subtle)',
+          borderRadius: 'var(--radius-card)',
+        }}
+      >
+        <div className="font-mono-tabular text-[13px] font-semibold" style={{ color: 'var(--accent)' }}>
+          {info.title}
+        </div>
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-[12px]">
+          <div>
+            <span className="text-[var(--text-muted)] block text-[10.5px]">Compiler rule</span>
+            <span className="text-[var(--text-primary)]">{info.rule}</span>
+          </div>
+          <div>
+            <span className="text-[var(--text-muted)] block text-[10.5px]">Catch policy</span>
+            <span className="text-[var(--text-secondary)]">{info.catchPolicy}</span>
+          </div>
+        </div>
+        <div className="text-[11.5px] font-mono-tabular pt-1" style={{ color: 'var(--code-type)' }}>
+          Examples: {info.examples}
+        </div>
+        <p className="text-[12px] text-[var(--text-secondary)] leading-relaxed">{info.note}</p>
+        <p className="text-[11px] text-[var(--text-muted)] pt-1">
+          * Excluding RuntimeException and its subclasses (and note Throwable itself is also checked).
+        </p>
+      </div>
+    </div>
+  );
+}
+
+/* 25. try / catch / finally Execution Flow (Interactive) */
+type TryScenarioId = 'normal' | 'caught' | 'uncaught' | 'returnOverride';
+
+const TRY_SCENARIOS: Record<
+  TryScenarioId,
+  {
+    label: string;
+    outcome: string;
+    steps: Array<{ phase: string; action: string; active: boolean }>;
+    note: string;
+  }
+> = {
+  normal: {
+    label: 'Normal (return 42)',
+    outcome: 'Returns try value (42)',
+    steps: [
+      { phase: 'try', action: 'Runs all statements; computes return 42', active: true },
+      { phase: 'catch', action: 'Skipped (no exception thrown)', active: false },
+      { phase: 'finally', action: 'Runs cleanup BEFORE method returns 42', active: true },
+      { phase: 'after try', action: 'Not reached because try returned 42', active: false },
+    ],
+    note: 'A pending return value from try is saved on the stack while finally executes.',
+  },
+  caught: {
+    label: 'Caught exception',
+    outcome: 'Normal resume after catch/finally',
+    steps: [
+      { phase: 'try', action: 'Throws IOException; remaining try lines skipped', active: true },
+      { phase: 'catch', action: 'First matching catch block executes (IOException)', active: true },
+      { phase: 'finally', action: 'Runs cleanup even after catch handles (or rethrows!)', active: true },
+      { phase: 'after try', action: 'Executes normally unless catch returned or rethrew', active: true },
+    ],
+    note: 'Only ONE catch clause executes per throw — put the most specific subclass first.',
+  },
+  uncaught: {
+    label: 'Uncaught exception',
+    outcome: 'Propagates up call stack',
+    steps: [
+      { phase: 'try', action: 'Throws IllegalStateException', active: true },
+      { phase: 'catch', action: 'No matching catch block', active: false },
+      { phase: 'finally', action: 'Still runs cleanup before frame unwinds!', active: true },
+      { phase: 'after try', action: 'Never reached; exception unwinds to caller', active: false },
+    ],
+    note: 'If finally itself throws a NEW exception, the original IllegalStateException is LOST forever!',
+  },
+  returnOverride: {
+    label: 'return in finally!',
+    outcome: 'Returns 99 (swallows 42 AND exceptions!)',
+    steps: [
+      { phase: 'try', action: 'Throws RuntimeException (or computes return 42)', active: true },
+      { phase: 'catch', action: 'Skipped (no matching catch)', active: false },
+      { phase: 'finally', action: 'Executes "return 99;" — discards pending throw/return!', active: true },
+      { phase: 'after try', action: 'Never reached; caller receives 99 silently!', active: false },
+    ],
+    note: 'Anti-pattern! Never put return, break, continue, or throw inside a finally block.',
+  },
+};
+
+function TryCatchFinallyFlowDiagram() {
+  const [selected, setSelected] = useState<TryScenarioId>('normal');
+  const sc = TRY_SCENARIOS[selected];
+
+  return (
+    <div className="space-y-4">
+      <div className="flex flex-wrap items-center gap-1.5">
+        <span className="text-[12px] text-[var(--text-muted)] mr-1">Trace scenario:</span>
+        {(Object.keys(TRY_SCENARIOS) as TryScenarioId[]).map((id) => {
+          const active = id === selected;
+          return (
+            <button
+              key={id}
+              type="button"
+              aria-pressed={active}
+              onClick={() => setSelected(id)}
+              className={`px-2.5 py-1 text-[12px] font-medium cursor-pointer transition-all ${
+                active ? 'theme-btn-primary' : 'theme-btn-secondary'
+              }`}
+            >
+              {TRY_SCENARIOS[id].label}
+            </button>
+          );
+        })}
+      </div>
+
+      <div
+        key={selected}
+        className="border divide-y overflow-hidden animate-answer-in"
+        style={{
+          backgroundColor: 'var(--bg-input)',
+          borderColor: 'var(--border-subtle)',
+          borderRadius: 'var(--radius-card)',
+        }}
+      >
+        {sc.steps.map((step, i) => (
+          <div
+            key={step.phase}
+            className="px-3.5 py-2.5 flex items-center justify-between gap-3 text-[12px]"
+            style={{
+              borderColor: 'var(--border-subtle)',
+              backgroundColor: step.active ? 'var(--accent-soft)' : 'transparent',
+              opacity: step.active ? 1 : 0.55,
+            }}
+          >
+            <div className="flex items-center gap-2.5 min-w-0">
+              <span className="font-mono-tabular text-[11px] font-semibold text-[var(--accent)] shrink-0">
+                {i + 1}. {step.phase}
+              </span>
+              <span className="text-[var(--text-primary)]">{step.action}</span>
+            </div>
+            <span className="font-mono-tabular text-[10.5px] shrink-0 text-[var(--text-muted)]">
+              {step.active ? '✓ runs' : 'skipped'}
+            </span>
+          </div>
+        ))}
+      </div>
+
+      <div
+        className="px-3.5 py-2.5 border text-[12px] flex flex-wrap items-center justify-between gap-2"
+        style={{
+          backgroundColor: 'var(--bg-code)',
+          borderColor: 'var(--border-subtle)',
+          borderRadius: 'var(--radius-control)',
+        }}
+      >
+        <span className="font-mono-tabular">
+          Outcome: <strong style={{ color: 'var(--code-string)' }}>{sc.outcome}</strong>
+        </span>
+        <span className="text-[var(--text-secondary)]">{sc.note}</span>
+      </div>
+    </div>
+  );
+}
+
+/* 26. try-with-resources Reverse Close & Suppressed Exceptions (Interactive) */
+type TwrMode = 'clean' | 'bodyOnly' | 'bothClose' | 'r2CtorFails' | 'allThrow';
+
+const TWR_MODES: Record<
+  TwrMode,
+  {
+    label: string;
+    primary: string;
+    suppressed: string;
+    events: string[];
+  }
+> = {
+  clean: {
+    label: 'No errors',
+    primary: 'None (normal completion)',
+    suppressed: '[] (empty)',
+    events: [
+      '1. Open r1 (Connection)',
+      '2. Open r2 (PreparedStatement)',
+      '3. Run try body',
+      '4. Close r2 (reverse order!)',
+      '5. Close r1',
+    ],
+  },
+  bodyOnly: {
+    label: 'Body throws',
+    primary: 'SQLException("query failed")',
+    suppressed: '[] (both closes succeeded)',
+    events: [
+      '1. Open r1 -> Open r2',
+      '2. Body throws SQLException("query failed")',
+      '3. Close r2 (OK)',
+      '4. Close r1 (OK)',
+      '5. Re-throw primary SQLException',
+    ],
+  },
+  bothClose: {
+    label: 'Both close() throw',
+    primary: 'IOException("r2 close")',
+    suppressed: '[IOException("r1 close")]',
+    events: [
+      '1. Open r1 -> Open r2',
+      '2. Body finishes normally',
+      '3. r2.close() throws (becomes PRIMARY!)',
+      '4. r1.close() STILL runs & throws -> addSuppressed()',
+      '5. Throw r2.close IOException with 1 suppressed',
+    ],
+  },
+  r2CtorFails: {
+    label: 'r2 ctor throws',
+    primary: 'IOException("r2 init failed")',
+    suppressed: '[IOException("r1 close")] (if r1.close throws)',
+    events: [
+      '1. Open r1 (OK)',
+      '2. r2 constructor throws (r2 never opened!)',
+      '3. try body is skipped; r2.close() is NOT called',
+      '4. r1.close() STILL runs automatically',
+      '5. Throw r2 init error (any r1 close error suppressed)',
+    ],
+  },
+  allThrow: {
+    label: 'Body + both close() throw',
+    primary: 'BodyException("root cause")',
+    suppressed: '[r2.close IOException, r1.close IOException]',
+    events: [
+      '1. Open r1 -> Open r2',
+      '2. Body throws BodyException (PRIMARY!)',
+      '3. r2.close() throws -> addSuppressed() #1',
+      '4. r1.close() throws -> addSuppressed() #2',
+      '5. Throw BodyException with getSuppressed().length == 2',
+    ],
+  },
+};
+
+function TwrSuppressedFlowDiagram() {
+  const [mode, setMode] = useState<TwrMode>('allThrow');
+  const m = TWR_MODES[mode];
+
+  return (
+    <div className="space-y-4">
+      <div className="flex flex-wrap items-center gap-1.5">
+        <span className="text-[12px] text-[var(--text-muted)] mr-1">Failure mode:</span>
+        {(Object.keys(TWR_MODES) as TwrMode[]).map((id) => {
+          const active = id === mode;
+          return (
+            <button
+              key={id}
+              type="button"
+              aria-pressed={active}
+              onClick={() => setMode(id)}
+              className={`px-2.5 py-1 text-[12px] font-medium cursor-pointer transition-all ${
+                active ? 'theme-btn-primary' : 'theme-btn-secondary'
+              }`}
+            >
+              {TWR_MODES[id].label}
+            </button>
+          );
+        })}
+      </div>
+
+      <div key={mode} className="grid grid-cols-1 md:grid-cols-2 gap-3 animate-answer-in">
+        <div
+          className="p-3.5 border space-y-1.5"
+          style={{
+            backgroundColor: 'var(--bg-input)',
+            borderColor: 'var(--border-subtle)',
+            borderRadius: 'var(--radius-card)',
+          }}
+        >
+          <div className="text-[11px] font-semibold text-[var(--text-muted)]">
+            try (var r1 = ...; var r2 = ...) lifecycle
+          </div>
+          {m.events.map((ev) => (
+            <div key={ev} className="font-mono-tabular text-[12px] text-[var(--text-primary)]">
+              {ev}
+            </div>
+          ))}
+        </div>
+
+        <div
+          className="p-3.5 border space-y-2.5"
+          style={{
+            backgroundColor: mode === 'allThrow' ? 'var(--accent-soft)' : 'var(--bg-code)',
+            borderColor: mode === 'allThrow' ? 'var(--accent)' : 'var(--border-strong)',
+            borderRadius: 'var(--radius-card)',
+          }}
+        >
+          <div>
+            <div className="text-[10.5px] text-[var(--text-muted)]">Primary thrown exception</div>
+            <div className="font-mono-tabular text-[12.5px] font-semibold" style={{ color: 'var(--code-keyword)' }}>
+              {m.primary}
+            </div>
+          </div>
+          <div>
+            <div className="text-[10.5px] text-[var(--text-muted)]">primary.getSuppressed()</div>
+            <div className="font-mono-tabular text-[12px] font-semibold" style={{ color: 'var(--code-string)' }}>
+              {m.suppressed}
+            </div>
+          </div>
+          <p className="text-[11.5px] text-[var(--text-secondary)] leading-relaxed">
+            Unlike manual finally cleanup (which overwrites the root cause!), try-with-resources preserves the primary exception (body, init, or first close) and attaches subsequent close failures as suppressed in reverse-close order.
+          </p>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+/* 27. Structured Logging & MDC Pipeline (Interactive) */
+function LoggingMdcPipelineDiagram() {
+  const [scrubPii, setScrubPii] = useState(true);
+  const [cleared, setCleared] = useState(true);
+
+  const safe = scrubPii && cleared;
+  const jsonLine = JSON.stringify(
+    {
+      ts: '2026-12-26T02:20:01.142Z',
+      level: 'ERROR',
+      logger: 'com.acme.billing.ChargeService',
+      traceId: cleared ? '4bf92f3577b34da6' : 'LEAKED_OLD_TRACE_99',
+      requestId: cleared ? 'req-84c2' : 'LEAKED_REQ_12',
+      userId: cleared ? 'u_1042' : 'LEAKED_USER_77',
+      msg: 'Card charge declined',
+      card: scrubPii ? '****-4242' : '4111-1111-1111-4242',
+      token: scrubPii ? '[REDACTED]' : 'tok_live_secret_xyz',
+      durationMs: 184,
+    },
+    null,
+    2
+  );
+
+  return (
+    <div className="space-y-4">
+      <div className="flex flex-wrap items-center gap-2">
+        <button
+          type="button"
+          aria-pressed={scrubPii}
+          onClick={() => setScrubPii((s) => !s)}
+          className={`px-2.5 py-1 text-[12px] font-medium cursor-pointer transition-all ${
+            scrubPii ? 'theme-btn-primary' : 'theme-btn-secondary'
+          }`}
+        >
+          PII scrubbing: {scrubPii ? 'ON' : 'OFF (unsafe!)'}
+        </button>
+        <button
+          type="button"
+          aria-pressed={cleared}
+          onClick={() => setCleared((c) => !c)}
+          className={`px-2.5 py-1 text-[12px] font-medium cursor-pointer transition-all ${
+            cleared ? 'theme-btn-primary' : 'theme-btn-secondary'
+          }`}
+        >
+          MDC cleanup (putCloseable / remove): {cleared ? 'YES' : 'NO (leak!)'}
+        </button>
+        <span
+          className="ml-auto font-mono-tabular text-[11px] font-semibold px-2 py-0.5 border"
+          style={{
+            backgroundColor: safe ? 'var(--accent-soft)' : 'var(--bg-code)',
+            borderColor: safe ? 'var(--accent)' : 'var(--code-keyword)',
+            color: safe ? 'var(--accent)' : 'var(--code-keyword)',
+            borderRadius: 'var(--radius-control)',
+          }}
+        >
+          {safe ? 'SAFE' : 'WARNING: UNSAFE LOG'}
+        </span>
+      </div>
+
+      <div className="grid grid-cols-1 md:grid-cols-[1fr_1.4fr] gap-3 items-start">
+        <div className="space-y-2">
+          {[
+            { step: '1. App code', val: 'SLF4J 2.x (log.atError().addKeyValue(...).log(...))' },
+            { step: '2. MDC context', val: cleared ? 'Save prev -> try -> restore/remove key' : 'Forgot cleanup on pooled worker thread!' },
+            { step: '3. Backend', val: 'Logback / Log4j2 JSON encoder' },
+            { step: '4. Sink', val: 'stdout -> Loki / ELK / OpenTelemetry' },
+          ].map((node) => (
+            <div
+              key={node.step}
+              className="px-3 py-2 border text-[12px]"
+              style={{
+                backgroundColor: 'var(--bg-input)',
+                borderColor: 'var(--border-subtle)',
+                borderRadius: 'var(--radius-control)',
+              }}
+            >
+              <span className="font-mono-tabular text-[11px] font-semibold text-[var(--accent)] block">
+                {node.step}
+              </span>
+              <span className="text-[var(--text-primary)]">{node.val}</span>
+            </div>
+          ))}
+        </div>
+
+        <pre
+          className="p-3.5 border font-mono-tabular text-[11.5px] leading-relaxed overflow-x-auto"
+          style={{
+            backgroundColor: scrubPii && cleared ? 'var(--accent-soft)' : 'var(--bg-code)',
+            borderColor: scrubPii && cleared ? 'var(--accent)' : 'var(--border-strong)',
+            color: 'var(--text-primary)',
+            borderRadius: 'var(--radius-card)',
+          }}
+        >
+          {jsonLine}
+        </pre>
+      </div>
+    </div>
+  );
+}
+
 export function VisualDiagram({ variant, title, caption }: VisualDiagramProps) {
   let content: React.ReactNode;
   let badge: string | undefined;
@@ -2958,6 +3470,22 @@ export function VisualDiagram({ variant, title, caption }: VisualDiagramProps) {
     case 'datetime-types-map':
       badge = 'Interactive';
       content = <DateTimeTypesMapDiagram />;
+      break;
+    case 'exception-hierarchy-tree':
+      badge = 'Interactive';
+      content = <ExceptionHierarchyTreeDiagram />;
+      break;
+    case 'try-catch-finally-flow':
+      badge = 'Interactive';
+      content = <TryCatchFinallyFlowDiagram />;
+      break;
+    case 'twr-suppressed-flow':
+      badge = 'Interactive';
+      content = <TwrSuppressedFlowDiagram />;
+      break;
+    case 'logging-mdc-pipeline':
+      badge = 'Interactive';
+      content = <LoggingMdcPipelineDiagram />;
       break;
     default:
       return null;
