@@ -3374,6 +3374,2119 @@ function LoggingMdcPipelineDiagram() {
   );
 }
 
+/* 28. Generics Variance & Subtyping Matrix (Interactive) */
+type VarianceId = 'array' | 'invariant' | 'extends' | 'super' | 'unbounded';
+
+const VARIANCE_MODES: Record<
+  VarianceId,
+  {
+    label: string;
+    example: string;
+    subtyping: string;
+    canRead: string;
+    canWrite: string;
+    safety: string;
+  }
+> = {
+  array: {
+    label: 'T[] (Covariant)',
+    example: 'Number[] n = new Integer[3];',
+    subtyping: 'Integer[] IS-A Number[] (covariant)',
+    canRead: 'Number (runtime-checked)',
+    canWrite: 'Integer succeeds; Double (any non-Integer) throws ArrayStoreException!',
+    safety: 'Runtime check only (legacy Java 1.0 compromise)',
+  },
+  invariant: {
+    label: 'List<T> (Invariant)',
+    example: 'List<Number> n = new ArrayList<Integer>(); // COMPILE ERROR',
+    subtyping: 'List<Integer> is NOT a List<Number>',
+    canRead: 'T',
+    canWrite: 'T (and subtypes of T)',
+    safety: 'Full compile-time type safety (read + write)',
+  },
+  extends: {
+    label: 'List<? extends T>',
+    example: 'List<? extends Number> src = List.of(1, 2, 3);',
+    subtyping: 'List<Integer> IS-A List<? extends Number> (covariant)',
+    canRead: 'Number (guaranteed upper bound)',
+    canWrite: 'ONLY literal null! (cannot add Integer or Double)',
+    safety: 'Producer-safe (read-only view)',
+  },
+  super: {
+    label: 'List<? super T>',
+    example: 'List<? super Integer> dst = new ArrayList<Number>();',
+    subtyping: 'List<Number> IS-A List<? super Integer> (contravariant)',
+    canRead: 'ONLY Object (exact supertype unknown)',
+    canWrite: 'Integer (or for non-final T, T and its subtypes) + null',
+    safety: 'Consumer-safe (write-friendly sink)',
+  },
+  unbounded: {
+    label: 'List<?>',
+    example: 'void printSize(List<?> list)',
+    subtyping: 'List<Anything> IS-A List<?>',
+    canRead: 'ONLY Object',
+    canWrite: 'ONLY literal null! (cannot add Object)',
+    safety: 'Structure-only operations (size, clear, isEmpty)',
+  },
+};
+
+function GenericsVarianceMatrixDiagram() {
+  const [selected, setSelected] = useState<VarianceId>('extends');
+  const v = VARIANCE_MODES[selected];
+
+  return (
+    <div className="space-y-4">
+      <div className="flex flex-wrap items-center gap-1.5">
+        <span className="text-[12px] text-[var(--text-muted)] mr-1">Variance mode:</span>
+        {(Object.keys(VARIANCE_MODES) as VarianceId[]).map((id) => {
+          const active = id === selected;
+          return (
+            <button
+              key={id}
+              type="button"
+              aria-pressed={active}
+              onClick={() => setSelected(id)}
+              className={`px-2.5 py-1 text-[12px] font-mono-tabular font-medium cursor-pointer transition-all ${
+                active ? 'theme-btn-primary' : 'theme-btn-secondary'
+              }`}
+            >
+              {VARIANCE_MODES[id].label}
+            </button>
+          );
+        })}
+      </div>
+
+      <div
+        key={selected}
+        className="p-4 border space-y-2.5 animate-answer-in"
+        style={{
+          backgroundColor: 'var(--bg-code)',
+          borderColor: 'var(--border-subtle)',
+          borderRadius: 'var(--radius-card)',
+        }}
+      >
+        <pre
+          className="px-3 py-2 border font-mono-tabular text-[12px] overflow-x-auto"
+          style={{
+            backgroundColor: 'var(--bg-surface)',
+            borderColor: 'var(--border-subtle)',
+            color: 'var(--accent)',
+            borderRadius: 'var(--radius-control)',
+          }}
+        >
+          {v.example}
+        </pre>
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 text-[12px]">
+          <div>
+            <span className="text-[var(--text-muted)] block text-[10.5px]">Subtyping rule</span>
+            <span className="text-[var(--text-primary)] font-medium">{v.subtyping}</span>
+          </div>
+          <div>
+            <span className="text-[var(--text-muted)] block text-[10.5px]">Safety guarantee</span>
+            <span className="text-[var(--text-secondary)]">{v.safety}</span>
+          </div>
+          <div>
+            <span className="text-[var(--text-muted)] block text-[10.5px]">Safe to READ as</span>
+            <span className="font-mono-tabular font-semibold" style={{ color: 'var(--code-string)' }}>
+              {v.canRead}
+            </span>
+          </div>
+          <div>
+            <span className="text-[var(--text-muted)] block text-[10.5px]">Safe to WRITE</span>
+            <span className="font-mono-tabular font-semibold" style={{ color: 'var(--code-keyword)' }}>
+              {v.canWrite}
+            </span>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+/* 29. PECS Signature Decision Flow (Interactive) */
+type PecsId = 'producer' | 'consumer' | 'both' | 'neither';
+
+const PECS_MODES: Record<
+  PecsId,
+  {
+    label: string;
+    wildcard: string;
+    role: string;
+    example: string;
+    why: string;
+  }
+> = {
+  producer: {
+    label: 'Read items OUT (Producer)',
+    wildcard: 'List<? extends T>',
+    role: 'Producer Extends',
+    example: 'double sum(List<? extends Number> nums)',
+    why: 'Callers can pass List<Integer>, List<Double>, or List<Number> — you only read Number values out.',
+  },
+  consumer: {
+    label: 'Write items IN (Consumer)',
+    wildcard: 'List<? super T>',
+    role: 'Consumer Super',
+    example: 'void addAllInts(List<? super Integer> dst)',
+    why: 'Callers can pass List<Integer>, List<Number>, or List<Object> — every one can safely accept an Integer.',
+  },
+  both: {
+    label: 'Read AND write exact T',
+    wildcard: 'List<T>',
+    role: 'Invariant (Exact type)',
+    example: '<T> void replaceAll(List<T> list, T oldVal, T newVal)',
+    why: 'When a parameter both produces and consumes values, do NOT use a wildcard — use an exact type parameter T.',
+  },
+  neither: {
+    label: 'Only Object / structural ops',
+    wildcard: 'List<?>',
+    role: 'Unbounded wildcard',
+    example: 'int countNonNull(Collection<?> c)',
+    why: 'No dependency on element type at all (size, isEmpty, clear, contains). Note: avoid returning wildcards from public APIs!',
+  },
+};
+
+function PecsFlowDiagram() {
+  const [selected, setSelected] = useState<PecsId>('producer');
+  const p = PECS_MODES[selected];
+
+  return (
+    <div className="space-y-4">
+      <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+        {(Object.keys(PECS_MODES) as PecsId[]).map((id) => {
+          const active = id === selected;
+          return (
+            <button
+              key={id}
+              type="button"
+              aria-pressed={active}
+              onClick={() => setSelected(id)}
+              className={`p-2.5 border text-left text-[11.5px] font-medium cursor-pointer transition-all ${
+                active ? 'theme-btn-primary' : 'theme-btn-secondary'
+              }`}
+            >
+              {PECS_MODES[id].label}
+            </button>
+          );
+        })}
+      </div>
+
+      <div
+        key={selected}
+        className="p-4 border space-y-2 animate-answer-in"
+        style={{
+          backgroundColor: 'var(--accent-soft)',
+          borderColor: 'var(--accent)',
+          borderRadius: 'var(--radius-card)',
+        }}
+      >
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <strong className="font-mono-tabular text-[14px]" style={{ color: 'var(--accent)' }}>
+            {p.wildcard}
+          </strong>
+          <span className="font-mono-tabular text-[11px] font-semibold text-[var(--text-primary)]">
+            {p.role}
+          </span>
+        </div>
+        <pre
+          className="px-3 py-2 border font-mono-tabular text-[12px] overflow-x-auto"
+          style={{
+            backgroundColor: 'var(--bg-surface)',
+            borderColor: 'var(--border-subtle)',
+            color: 'var(--text-primary)',
+            borderRadius: 'var(--radius-control)',
+          }}
+        >
+          {p.example}
+        </pre>
+        <p className="text-[12px] text-[var(--text-secondary)] leading-relaxed">{p.why}</p>
+      </div>
+    </div>
+  );
+}
+
+/* 30. Type Erasure & Bridge Methods Explorer (Interactive) */
+type ErasureId = 'unbounded' | 'bounded' | 'bridge';
+
+const ERASURE_MODES: Record<
+  ErasureId,
+  {
+    label: string;
+    source: string;
+    erased: string;
+    note: string;
+  }
+> = {
+  unbounded: {
+    label: 'Unbounded <T>',
+    source: 'class Box<T> {\n  T value;\n  T get() { return value; }\n}\nString s = box.get();',
+    erased: 'class Box {\n  Object value;\n  Object get() { return value; }\n}\nString s = (String) box.get(); // synthetic cast!',
+    note: 'Unbounded type parameters erase to Object; javac inserts a synthetic checkcast bytecode instruction at caller read sites.',
+  },
+  bounded: {
+    label: 'Bounded <T extends Number>',
+    source: 'class Metric<T extends Number> {\n  T reading;\n  T get() { return reading; }\n}',
+    erased: 'class Metric {\n  Number reading;\n  Number get() { return reading; }\n}',
+    note: 'Bounded type parameters erase to their FIRST (leftmost) bound — e.g. <T extends Number & Comparable<T>> erases to Number.',
+  },
+  bridge: {
+    label: 'Bridge method',
+    source: 'class IntBox extends Box<Integer> {\n  @Override Integer get() { return 42; }\n}',
+    erased: 'class IntBox extends Box {\n  Integer get() { return 42; }\n  // Compiler-generated synthetic bridge (valid in JVM bytecode):\n  Object get() { return this.get(); }\n}',
+    note: 'Without the synthetic bridge method, IntBox.get() wouldn’t match erased Box.get() returning Object. Note: differing only by return type is valid in JVM bytecode, not Java source — and parameter bridges (like compareTo(Object)) insert the (T) cast!',
+  },
+};
+
+function TypeErasurePipelineDiagram() {
+  const [selected, setSelected] = useState<ErasureId>('bridge');
+  const e = ERASURE_MODES[selected];
+
+  return (
+    <div className="space-y-4">
+      <div className="flex flex-wrap items-center gap-1.5">
+        <span className="text-[12px] text-[var(--text-muted)] mr-1">Inspect erasure:</span>
+        {(Object.keys(ERASURE_MODES) as ErasureId[]).map((id) => {
+          const active = id === selected;
+          return (
+            <button
+              key={id}
+              type="button"
+              aria-pressed={active}
+              onClick={() => setSelected(id)}
+              className={`px-2.5 py-1 text-[12px] font-medium cursor-pointer transition-all ${
+                active ? 'theme-btn-primary' : 'theme-btn-secondary'
+              }`}
+            >
+              {ERASURE_MODES[id].label}
+            </button>
+          );
+        })}
+      </div>
+
+      <div key={selected} className="grid grid-cols-1 md:grid-cols-2 gap-3 animate-answer-in">
+        <div
+          className="p-3.5 border space-y-1.5"
+          style={{
+            backgroundColor: 'var(--bg-input)',
+            borderColor: 'var(--border-subtle)',
+            borderRadius: 'var(--radius-card)',
+          }}
+        >
+          <div className="text-[11px] font-semibold text-[var(--text-muted)]">Compile-time Java source</div>
+          <pre className="font-mono-tabular text-[11.5px] leading-relaxed overflow-x-auto whitespace-pre text-[var(--text-primary)]">
+            {e.source}
+          </pre>
+        </div>
+
+        <div
+          className="p-3.5 border space-y-1.5"
+          style={{
+            backgroundColor: 'var(--accent-soft)',
+            borderColor: 'var(--accent)',
+            borderRadius: 'var(--radius-card)',
+          }}
+        >
+          <div className="text-[11px] font-semibold text-[var(--text-primary)]">After erasure (bytecode view)</div>
+          <pre className="font-mono-tabular text-[11.5px] leading-relaxed overflow-x-auto whitespace-pre text-[var(--text-primary)]">
+            {e.erased}
+          </pre>
+        </div>
+      </div>
+
+      <div
+        className="px-3.5 py-2.5 border text-[12px] text-[var(--text-secondary)]"
+        style={{
+          backgroundColor: 'var(--bg-code)',
+          borderColor: 'var(--border-subtle)',
+          borderRadius: 'var(--radius-control)',
+        }}
+      >
+        {e.note}
+      </div>
+    </div>
+  );
+}
+
+/* 31. Heap Pollution & @SafeVarargs Trace (Interactive) */
+function HeapPollutionFlowDiagram() {
+  const [checked, setChecked] = useState(false);
+
+  const steps = checked
+    ? [
+        '1. List<String> raw = Collections.checkedList(new ArrayList<>(), String.class);',
+        '2. Pass raw to unsafe legacy method holding List (raw type)',
+        '3. Legacy code calls list.add(42) -> checkedList checks String.class.isInstance(42)!',
+        '4. Fails IMMEDIATELY with ClassCastException right at the polluting write site!',
+      ]
+    : [
+        '1. void bad(List<String>... lists) compiles to bad(List[] lists)',
+        '2. Object[] arr = lists; // LEGAL because arrays are covariant!',
+        '3. arr[0] = List.of(42); // Stores List<Integer> inside List<String>[] (POLLUTION!)',
+        '4. String s = lists[0].get(0); // Delayed ClassCastException with NO visible cast!',
+      ];
+
+  return (
+    <div className="space-y-4">
+      <div className="flex flex-wrap items-center gap-2">
+        <button
+          type="button"
+          aria-pressed={!checked}
+          onClick={() => setChecked(false)}
+          className={`px-2.5 py-1 text-[12px] font-medium cursor-pointer transition-all ${
+            !checked ? 'theme-btn-primary' : 'theme-btn-secondary'
+          }`}
+        >
+          Unchecked varargs pollution
+        </button>
+        <button
+          type="button"
+          aria-pressed={checked}
+          onClick={() => setChecked(true)}
+          className={`px-2.5 py-1 text-[12px] font-medium cursor-pointer transition-all ${
+            checked ? 'theme-btn-primary' : 'theme-btn-secondary'
+          }`}
+        >
+          Fail-fast with Collections.checkedList
+        </button>
+      </div>
+
+      <div
+        key={String(checked)}
+        className="border divide-y overflow-hidden animate-answer-in"
+        style={{
+          backgroundColor: checked ? 'var(--accent-soft)' : 'var(--bg-code)',
+          borderColor: checked ? 'var(--accent)' : 'var(--border-strong)',
+          borderRadius: 'var(--radius-card)',
+        }}
+      >
+        {steps.map((s) => (
+          <div
+            key={s}
+            className="px-3.5 py-2.5 font-mono-tabular text-[12px] text-[var(--text-primary)]"
+            style={{ borderColor: 'var(--border-subtle)' }}
+          >
+            {s}
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+/* 32. Collections vs Map Hierarchy Explorer (Interactive) */
+type ColNodeId = 'list' | 'set' | 'queue' | 'sequenced' | 'map';
+
+const COL_NODES: Record<
+  ColNodeId,
+  {
+    title: string;
+    parent: string;
+    impls: string;
+    traits: string;
+    pick: string;
+  }
+> = {
+  list: {
+    title: 'List<E>',
+    parent: 'extends SequencedCollection<E> (Java 21+) → Collection<E> → Iterable<E>',
+    impls: 'ArrayList, LinkedList, CopyOnWriteArrayList, List.of()',
+    traits: 'Ordered by index, duplicates allowed, nulls allowed (except List.of() / List.copyOf()).',
+    pick: 'Default to ArrayList. Use CopyOnWriteArrayList only for tiny read-heavy listener lists.',
+  },
+  set: {
+    title: 'Set<E> / NavigableSet<E>',
+    parent: 'extends Collection<E> (LinkedHashSet implements SequencedSet; SortedSet extends it in Java 21+)',
+    impls: 'HashSet, LinkedHashSet, TreeSet, EnumSet, Set.of()',
+    traits: 'No duplicates (by equals/hashCode or Comparator == 0). TreeSet rejects null (natural order).',
+    pick: 'Default to HashSet; LinkedHashSet for insertion order; EnumSet for enums; TreeSet for sorted ranges.',
+  },
+  queue: {
+    title: 'Queue<E> / Deque<E>',
+    parent: 'extends Collection<E> (Deque extends SequencedCollection in Java 21+)',
+    impls: 'ArrayDeque, PriorityQueue, ArrayBlockingQueue, LinkedBlockingQueue',
+    traits: 'FIFO/LIFO/priority processing. ArrayDeque forbids null (uses null as poll/peek sentinel!).',
+    pick: 'Use ArrayDeque for BOTH stacks and queues (replaces legacy Stack & LinkedList).',
+  },
+  sequenced: {
+    title: 'SequencedCollection / SequencedSet / SequencedMap (Java 21+)',
+    parent: 'JEP 431 — unified first/last & reversed() views',
+    impls: 'List, Deque, LinkedHashSet, TreeSet, LinkedHashMap, TreeMap',
+    traits: 'SequencedCollection/Set: getFirst/getLast/addFirst/addLast/removeFirst/removeLast/reversed(). SequencedMap: firstEntry/lastEntry/putFirst/putLast/pollFirstEntry/pollLastEntry/reversed().',
+    pick: 'Replaces clunky list.get(list.size() - 1) and manual reverse iterators.',
+  },
+  map: {
+    title: 'Map<K, V> (separate root!)',
+    parent: 'Does NOT extend Collection or Iterable!',
+    impls: 'HashMap, LinkedHashMap, TreeMap, EnumMap, ConcurrentHashMap, WeakHashMap, IdentityHashMap',
+    traits: 'Key → Value pairs; unique keys. Iterate via entrySet(), keySet(), or values().',
+    pick: 'Default to HashMap; LinkedHashMap for order/LRU; EnumMap for enum keys; ConcurrentHashMap for concurrency.',
+  },
+};
+
+function CollectionsHierarchyMapDiagram() {
+  const [selected, setSelected] = useState<ColNodeId>('list');
+  const n = COL_NODES[selected];
+
+  return (
+    <div className="space-y-4">
+      <div className="flex flex-wrap items-center gap-1.5">
+        {(Object.keys(COL_NODES) as ColNodeId[]).map((id) => {
+          const active = id === selected;
+          return (
+            <button
+              key={id}
+              type="button"
+              aria-pressed={active}
+              onClick={() => setSelected(id)}
+              className={`px-2.5 py-1.5 text-[12px] font-mono-tabular font-medium cursor-pointer transition-all ${
+                active ? 'theme-btn-primary' : 'theme-btn-secondary'
+              }`}
+            >
+              {id === 'list' ? 'List' : id === 'set' ? 'Set' : id === 'queue' ? 'Queue/Deque' : id === 'sequenced' ? 'Sequenced (21+)' : 'Map'}
+            </button>
+          );
+        })}
+      </div>
+
+      <div
+        key={selected}
+        className="p-4 border space-y-2 animate-answer-in"
+        style={{
+          backgroundColor: 'var(--bg-code)',
+          borderColor: 'var(--border-subtle)',
+          borderRadius: 'var(--radius-card)',
+        }}
+      >
+        <div className="font-mono-tabular text-[13.5px] font-semibold" style={{ color: 'var(--accent)' }}>
+          {n.title}
+        </div>
+        <div className="text-[11.5px] font-mono-tabular text-[var(--text-muted)]">{n.parent}</div>
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 text-[12px] pt-1">
+          <div>
+            <span className="text-[var(--text-muted)] block text-[10.5px]">Key implementations</span>
+            <span className="font-mono-tabular text-[var(--text-primary)]">{n.impls}</span>
+          </div>
+          <div>
+            <span className="text-[var(--text-muted)] block text-[10.5px]">Semantics</span>
+            <span className="text-[var(--text-secondary)]">{n.traits}</span>
+          </div>
+        </div>
+        <div
+          className="px-3 py-2 border text-[12px] text-[var(--text-primary)]"
+          style={{
+            backgroundColor: 'var(--accent-soft)',
+            borderColor: 'var(--accent)',
+            borderRadius: 'var(--radius-control)',
+          }}
+        >
+          <strong>Default choice:</strong> {n.pick}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+/* 33. ArrayList vs LinkedList Memory & Locality (Interactive) */
+function ArrayListVsLinkedListDiagram() {
+  const [impl, setImpl] = useState<'array' | 'linked'>('array');
+  const isArr = impl === 'array';
+
+  return (
+    <div className="space-y-4">
+      <div className="flex flex-wrap items-center gap-2">
+        <button
+          type="button"
+          aria-pressed={isArr}
+          onClick={() => setImpl('array')}
+          className={`px-3 py-1.5 text-[12px] font-mono-tabular font-medium cursor-pointer transition-all ${
+            isArr ? 'theme-btn-primary' : 'theme-btn-secondary'
+          }`}
+        >
+          ArrayList (contiguous Object[])
+        </button>
+        <button
+          type="button"
+          aria-pressed={!isArr}
+          onClick={() => setImpl('linked')}
+          className={`px-3 py-1.5 text-[12px] font-mono-tabular font-medium cursor-pointer transition-all ${
+            !isArr ? 'theme-btn-primary' : 'theme-btn-secondary'
+          }`}
+        >
+          LinkedList (doubly-linked Nodes)
+        </button>
+      </div>
+
+      <div
+        key={impl}
+        className="p-4 border space-y-3 animate-answer-in"
+        style={{
+          backgroundColor: isArr ? 'var(--accent-soft)' : 'var(--bg-code)',
+          borderColor: isArr ? 'var(--accent)' : 'var(--border-strong)',
+          borderRadius: 'var(--radius-card)',
+        }}
+      >
+        {isArr ? (
+          <div className="flex flex-wrap gap-1.5 font-mono-tabular text-[12px]">
+            {['[0] refA', '[1] refB', '[2] refC', '[3] refD', '[4] null', '[5] null'].map((slot) => (
+              <div
+                key={slot}
+                className="px-2.5 py-2 border font-semibold"
+                style={{
+                  backgroundColor: 'var(--bg-surface)',
+                  borderColor: 'var(--border-subtle)',
+                  color: slot.includes('null') ? 'var(--text-muted)' : 'var(--text-primary)',
+                  borderRadius: 'var(--radius-control)',
+                }}
+              >
+                {slot}
+              </div>
+            ))}
+          </div>
+        ) : (
+          <div className="flex flex-wrap items-center gap-2 font-mono-tabular text-[11.5px]">
+            {['Node(A) [24B]', 'Node(B) [24B]', 'Node(C) [24B]', 'Node(D) [24B]'].map((node, i) => (
+              <div key={node} className="flex items-center gap-1.5">
+                <div
+                  className="px-2.5 py-2 border"
+                  style={{
+                    backgroundColor: 'var(--bg-surface)',
+                    borderColor: 'var(--border-subtle)',
+                    borderRadius: 'var(--radius-control)',
+                  }}
+                >
+                  <div className="font-semibold text-[var(--text-primary)]">{node}</div>
+                  <div className="text-[10px] text-[var(--text-muted)]">prev | item | next</div>
+                </div>
+                {i < 3 && <span className="text-[var(--accent)]">⇄</span>}
+              </div>
+            ))}
+          </div>
+        )}
+
+        <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-[11.5px] font-mono-tabular">
+          <div className="p-2 border" style={{ backgroundColor: 'var(--bg-input)', borderColor: 'var(--border-subtle)', borderRadius: 'var(--radius-control)' }}>
+            <div className="text-[10px] text-[var(--text-muted)]">get(i)</div>
+            <div className="font-semibold" style={{ color: isArr ? 'var(--code-string)' : 'var(--code-keyword)' }}>{isArr ? 'O(1)' : 'O(n)'}</div>
+          </div>
+          <div className="p-2 border" style={{ backgroundColor: 'var(--bg-input)', borderColor: 'var(--border-subtle)', borderRadius: 'var(--radius-control)' }}>
+            <div className="text-[10px] text-[var(--text-muted)]">Overhead / elem</div>
+            <div className="font-semibold text-[var(--text-primary)]">{isArr ? '4 B (CompressedOops)' : '24 B total (12B+3×4B)'}</div>
+          </div>
+          <div className="p-2 border" style={{ backgroundColor: 'var(--bg-input)', borderColor: 'var(--border-subtle)', borderRadius: 'var(--radius-control)' }}>
+            <div className="text-[10px] text-[var(--text-muted)]">CPU cache locality</div>
+            <div className="font-semibold" style={{ color: isArr ? 'var(--code-string)' : 'var(--code-keyword)' }}>{isArr ? 'Excellent (prefetch)' : 'Poor (pointer chase)'}</div>
+          </div>
+          <div className="p-2 border" style={{ backgroundColor: 'var(--bg-input)', borderColor: 'var(--border-subtle)', borderRadius: 'var(--radius-control)' }}>
+            <div className="text-[10px] text-[var(--text-muted)]">add(0, x)</div>
+            <div className="font-semibold text-[var(--text-primary)]">{isArr ? 'O(n) arraycopy' : 'O(1) relink'}</div>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+/* 34. HashMap Bucket & Treeification (Interactive) */
+type BucketMode = 'list' | 'resizeNotTree' | 'tree' | 'untree';
+
+const BUCKET_MODES: Record<BucketMode, { label: string; struct: string; lookup: string; detail: string; badge: string }> = {
+  list: {
+    label: 'Normal bin (< 8 nodes)',
+    struct: 'Singly-linked Node<K, V> chain (e.g., 1–7 entries)',
+    lookup: 'O(1) average (short chain)',
+    badge: 'Linked List',
+    detail: 'Most buckets hold 0 or 1 nodes under a good hashCode(). Linked list overhead is smaller than a tree node for tiny bins.',
+  },
+  resizeNotTree: {
+    label: '8 nodes, table < 64',
+    struct: 'DOES NOT treeify yet — doubles table capacity instead!',
+    lookup: 'Spread across more buckets',
+    badge: 'MIN_TREEIFY_CAPACITY = 64',
+    detail: 'If table.length < 64 when a bin hits 8 nodes, HashMap calls resize() first instead of building a Red-Black Tree.',
+  },
+  tree: {
+    label: '≥ 8 nodes, table ≥ 64',
+    struct: 'Red-Black Tree (TreeNode<K, V>)',
+    lookup: 'O(log n) worst case',
+    badge: 'TREEIFY_THRESHOLD = 8',
+    detail: 'Protects against hash-collision DoS attacks! Nodes are ordered by hash, then Comparable (if K implements it), else System.identityHashCode tie-breaker.',
+  },
+  untree: {
+    label: 'Shrinks to ≤ 6 nodes',
+    struct: 'Converts back to singly-linked Node chain',
+    lookup: 'O(1) average',
+    badge: 'UNTREEIFY_THRESHOLD = 6',
+    detail: 'Hysteresis gap (8 vs 6) prevents thrashing back and forth between tree and list on repeated insert/remove at the boundary.',
+  },
+};
+
+function HashMapBucketTreeDiagram() {
+  const [mode, setMode] = useState<BucketMode>('tree');
+  const b = BUCKET_MODES[mode];
+
+  return (
+    <div className="space-y-4">
+      <div className="flex flex-wrap items-center gap-1.5">
+        {(Object.keys(BUCKET_MODES) as BucketMode[]).map((id) => {
+          const active = id === mode;
+          return (
+            <button
+              key={id}
+              type="button"
+              aria-pressed={active}
+              onClick={() => setMode(id)}
+              className={`px-2.5 py-1 text-[12px] font-medium cursor-pointer transition-all ${
+                active ? 'theme-btn-primary' : 'theme-btn-secondary'
+              }`}
+            >
+              {BUCKET_MODES[id].label}
+            </button>
+          );
+        })}
+      </div>
+
+      <div
+        key={mode}
+        className="p-4 border space-y-2 animate-answer-in"
+        style={{
+          backgroundColor: mode === 'tree' ? 'var(--accent-soft)' : 'var(--bg-code)',
+          borderColor: mode === 'tree' ? 'var(--accent)' : 'var(--border-strong)',
+          borderRadius: 'var(--radius-card)',
+        }}
+      >
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <span className="font-mono-tabular text-[12.5px] font-semibold text-[var(--text-primary)]">{b.struct}</span>
+          <span className="font-mono-tabular text-[11px] font-semibold" style={{ color: 'var(--accent)' }}>{b.badge}</span>
+        </div>
+        <div className="text-[12px] font-mono-tabular" style={{ color: 'var(--code-string)' }}>
+          Lookup complexity: {b.lookup}
+        </div>
+        <p className="text-[12px] text-[var(--text-secondary)] leading-relaxed">{b.detail}</p>
+      </div>
+    </div>
+  );
+}
+
+/* 35. ArrayDeque Circular Buffer (Interactive) */
+function ArrayDequeCircularDiagram() {
+  const CAP = 8;
+  const [buf, setBuf] = useState<(string | null)[]>(['A', 'B', null, null, null, null, null, null]);
+  const [head, setHead] = useState(0);
+  const [tail, setTail] = useState(2);
+  const [seq, setSeq] = useState(0);
+  const isFull = ((tail + 1) & (CAP - 1)) === head;
+
+  const nextLabel = () => String.fromCharCode(67 + (seq % 20));
+  const addLast = () => {
+    const nb = [...buf];
+    const nt = (tail + 1) & (CAP - 1);
+    if (nt === head) return;
+    nb[tail] = nextLabel();
+    setBuf(nb);
+    setTail(nt);
+    setSeq((s) => s + 1);
+  };
+  const addFirst = () => {
+    const nb = [...buf];
+    const nh = (head - 1) & (CAP - 1);
+    if (nh === tail) return;
+    nb[nh] = nextLabel();
+    setBuf(nb);
+    setHead(nh);
+    setSeq((s) => s + 1);
+  };
+  const pollFirst = () => {
+    if (head === tail) return;
+    const nb = [...buf];
+    nb[head] = null;
+    setBuf(nb);
+    setHead((head + 1) & (CAP - 1));
+  };
+  const reset = () => {
+    setBuf(['A', 'B', null, null, null, null, null, null]);
+    setHead(0);
+    setTail(2);
+    setSeq(0);
+  };
+
+  return (
+    <div className="space-y-4">
+      <div className="flex flex-wrap items-center gap-2">
+        <button type="button" onClick={addFirst} className="px-2.5 py-1.5 text-[12px] font-mono-tabular theme-btn-secondary cursor-pointer">
+          addFirst()
+        </button>
+        <button type="button" onClick={addLast} className="px-2.5 py-1.5 text-[12px] font-mono-tabular theme-btn-secondary cursor-pointer">
+          addLast()
+        </button>
+        <button type="button" onClick={pollFirst} className="px-2.5 py-1.5 text-[12px] font-mono-tabular theme-btn-secondary cursor-pointer">
+          pollFirst()
+        </button>
+        <button type="button" onClick={reset} className="px-2.5 py-1.5 text-[12px] font-medium theme-btn-primary cursor-pointer ml-auto inline-flex items-center gap-1">
+          <RotateCcw className="w-3.5 h-3.5" aria-hidden="true" />
+          <span>Reset</span>
+        </button>
+      </div>
+
+      <div className="grid grid-cols-4 sm:grid-cols-8 gap-1.5 font-mono-tabular text-[12px]">
+        {buf.map((val, idx) => {
+          const isH = idx === head;
+          const isT = idx === tail;
+          return (
+            <div key={idx} className="flex flex-col items-center gap-1">
+              <div
+                className="w-full h-11 border flex items-center justify-center font-semibold"
+                style={{
+                  backgroundColor: val ? 'var(--accent-soft)' : 'var(--bg-input)',
+                  borderColor: isH || isT ? 'var(--accent)' : 'var(--border-subtle)',
+                  color: val ? 'var(--text-primary)' : 'var(--text-muted)',
+                  borderRadius: 'var(--radius-control)',
+                }}
+              >
+                {val ?? '·'}
+              </div>
+              <span className="text-[10px] text-[var(--text-muted)]">
+                [{idx}]{isH ? ' H' : ''}{isT ? ' T' : ''}
+              </span>
+            </div>
+          );
+        })}
+      </div>
+
+      <div
+        className="px-3.5 py-2 border font-mono-tabular text-[11.5px] text-[var(--text-secondary)] flex flex-wrap gap-x-4 gap-y-1"
+        style={{ backgroundColor: 'var(--bg-code)', borderColor: 'var(--border-subtle)', borderRadius: 'var(--radius-control)' }}
+      >
+        <span>head (H) = <strong>{head}</strong></span>
+        <span>tail (T) = <strong>{tail}</strong></span>
+        <span>wrap (pow-of-2, Java 6–8): <code>(idx ± 1) &amp; (cap - 1)</code> · Java 9+ uses inc/dec</span>
+        {isFull && <span style={{ color: 'var(--code-keyword)' }}><strong>Full (7/8) — would resize!</strong></span>}
+      </div>
+    </div>
+  );
+}
+
+/* 36. Stream Pipeline Laziness & Loop Fusion (Interactive) */
+function StreamPipelineFusionDiagram() {
+  const [mode, setMode] = useState<'vertical' | 'horizontal'>('vertical');
+  const isVert = mode === 'vertical';
+
+  const verticalEvents = [
+    '1. "a" → filter(len >= 2) → DROPPED (map never runs!)',
+    '2. "bb" → filter(len >= 2) → PASS → map(toUpperCase) → "BB" → findFirst() MATCH!',
+    '3. Pipeline SHORT-CIRCUITS — "ccc" and "dd" are NEVER touched!',
+  ];
+  const horizontalEvents = [
+    '1. Pass 1 (eager): filter ALL 4 items → ["bb", "ccc", "dd"] (temp list allocated)',
+    '2. Pass 2 (eager): map ALL 3 items → ["BB", "CCC", "DD"] (another temp list)',
+    '3. Pass 3: take index 0 → "BB" (wasted work on "ccc" and "dd"!)',
+  ];
+
+  return (
+    <div className="space-y-4">
+      <div className="flex flex-wrap items-center gap-2">
+        <span className="font-mono-tabular text-[11.5px] text-[var(--text-muted)] w-full">
+          Stream.of(&quot;a&quot;, &quot;bb&quot;, &quot;ccc&quot;, &quot;dd&quot;).filter(s -&gt; s.length() &gt;= 2).map(String::toUpperCase).findFirst()
+        </span>
+        <button
+          type="button"
+          aria-pressed={isVert}
+          onClick={() => setMode('vertical')}
+          className={`px-3 py-1.5 text-[12px] font-medium cursor-pointer transition-all ${
+            isVert ? 'theme-btn-primary' : 'theme-btn-secondary'
+          }`}
+        >
+          Stream lazy loop fusion (actual)
+        </button>
+        <button
+          type="button"
+          aria-pressed={!isVert}
+          onClick={() => setMode('horizontal')}
+          className={`px-3 py-1.5 text-[12px] font-medium cursor-pointer transition-all ${
+            !isVert ? 'theme-btn-primary' : 'theme-btn-secondary'
+          }`}
+        >
+          Naive eager passes (common misconception)
+        </button>
+      </div>
+
+      <div
+        key={mode}
+        className="border divide-y overflow-hidden animate-answer-in"
+        style={{
+          backgroundColor: isVert ? 'var(--accent-soft)' : 'var(--bg-code)',
+          borderColor: isVert ? 'var(--accent)' : 'var(--border-strong)',
+          borderRadius: 'var(--radius-card)',
+        }}
+      >
+        {(isVert ? verticalEvents : horizontalEvents).map((line) => (
+          <div
+            key={line}
+            className="px-3.5 py-2.5 font-mono-tabular text-[12px] text-[var(--text-primary)]"
+            style={{ borderColor: 'var(--border-subtle)' }}
+          >
+            {line}
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+/* 37. Collectors Decision Map (Interactive) */
+type CollectorId = 'toList' | 'toMap' | 'groupingBy' | 'partitioningBy' | 'joining' | 'teeing';
+
+const COLLECTOR_MODES: Record<
+  CollectorId,
+  { label: string; returnType: string; code: string; gotcha: string }
+> = {
+  toList: {
+    label: 'toList()',
+    returnType: 'List<T>',
+    code: 'stream.toList() // Java 16+ (unmodifiable, allows null!)',
+    gotcha: 'Collectors.toList() makes no mutability guarantee; Collectors.toUnmodifiableList() (Java 10+) rejects nulls; Stream.toList() (Java 16+) is unmodifiable AND allows nulls.',
+  },
+  toMap: {
+    label: 'toMap()',
+    returnType: 'Map<K, V>',
+    code: 'Collectors.toMap(User::id, User::name, (a, b) -> b, LinkedHashMap::new)',
+    gotcha: '2-arg toMap throws IllegalStateException on duplicate keys AND NullPointerException on null values!',
+  },
+  groupingBy: {
+    label: 'groupingBy()',
+    returnType: 'Map<K, List<T>> (or downstream)',
+    code: 'Collectors.groupingBy(User::dept, Collectors.counting())',
+    gotcha: 'Rejects null keys (throws NPE). Pair with mapping(), filtering() (Java 9+), flatMapping() (Java 9+), or counting().',
+  },
+  partitioningBy: {
+    label: 'partitioningBy()',
+    returnType: 'Map<Boolean, List<T>>',
+    code: 'Collectors.partitioningBy(User::active)',
+    gotcha: 'Always contains BOTH true and false keys (even when one bucket is empty!).',
+  },
+  joining: {
+    label: 'joining()',
+    returnType: 'String',
+    code: 'Collectors.joining(", ", "[", "]")',
+    gotcha: 'Only accepts CharSequence streams — map objects with Object::toString first.',
+  },
+  teeing: {
+    label: 'teeing() (12+)',
+    returnType: 'R (merged)',
+    code: 'Collectors.teeing(Collectors.summingInt(x -> x), Collectors.counting(), (s, c) -> c == 0 ? 0.0 : (double) s / c)',
+    gotcha: 'Feeds every element into TWO downstream collectors in a SINGLE stream pass, then merges both results!',
+  },
+};
+
+function CollectorsDecisionMapDiagram() {
+  const [selected, setSelected] = useState<CollectorId>('toMap');
+  const c = COLLECTOR_MODES[selected];
+
+  return (
+    <div className="space-y-4">
+      <div className="flex flex-wrap items-center gap-1.5">
+        {(Object.keys(COLLECTOR_MODES) as CollectorId[]).map((id) => {
+          const active = id === selected;
+          return (
+            <button
+              key={id}
+              type="button"
+              aria-pressed={active}
+              onClick={() => setSelected(id)}
+              className={`px-2.5 py-1 text-[12px] font-mono-tabular font-medium cursor-pointer transition-all ${
+                active ? 'theme-btn-primary' : 'theme-btn-secondary'
+              }`}
+            >
+              {COLLECTOR_MODES[id].label}
+            </button>
+          );
+        })}
+      </div>
+
+      <div
+        key={selected}
+        className="p-4 border space-y-2 animate-answer-in"
+        style={{ backgroundColor: 'var(--bg-code)', borderColor: 'var(--border-subtle)', borderRadius: 'var(--radius-card)' }}
+      >
+        <div className="font-mono-tabular text-[12px]" style={{ color: 'var(--accent)' }}>
+          Returns: <strong>{c.returnType}</strong>
+        </div>
+        <pre
+          className="px-3 py-2 border font-mono-tabular text-[12px] overflow-x-auto"
+          style={{ backgroundColor: 'var(--bg-surface)', borderColor: 'var(--border-subtle)', color: 'var(--text-primary)', borderRadius: 'var(--radius-control)' }}
+        >
+          {c.code}
+        </pre>
+        <p className="text-[12px] text-[var(--text-secondary)] leading-relaxed">{c.gotcha}</p>
+      </div>
+    </div>
+  );
+}
+
+/* 38. Stream Gatherers Windows & Scan Visualizer (Java 24+, Interactive) */
+type GathererMode = 'fixed' | 'sliding' | 'scan';
+
+const GATHERER_MODES: Record<GathererMode, { label: string; op: string; output: string[]; note: string }> = {
+  fixed: {
+    label: 'windowFixed(3)',
+    op: 'Stream.of(1, 2, 3, 4, 5).gather(Gatherers.windowFixed(3))',
+    output: ['[1, 2, 3]', '[4, 5]'],
+    note: 'Non-overlapping batches (final batch may be smaller than 3; windowFixed(2) yields [1,2], [3,4], [5]). Also see Gatherers.fold() & mapConcurrent().',
+  },
+  sliding: {
+    label: 'windowSliding(3)',
+    op: 'Stream.of(1, 2, 3, 4, 5).gather(Gatherers.windowSliding(3))',
+    output: ['[1, 2, 3]', '[2, 3, 4]', '[3, 4, 5]'],
+    note: 'Overlapping rolling windows advancing by 1 element. Ideal for moving averages or trend detection!',
+  },
+  scan: {
+    label: 'scan() prefix sum',
+    op: 'Stream.of(1, 2, 3, 4, 5).gather(Gatherers.scan(() -> 0, Integer::sum))',
+    output: ['1', '3', '6', '10', '15'],
+    note: 'Emits every intermediate running result (unlike terminal reduce(), which emits only the final 15).',
+  },
+};
+
+function GathererWindowsDiagram() {
+  const [mode, setMode] = useState<GathererMode>('sliding');
+  const g = GATHERER_MODES[mode];
+
+  return (
+    <div className="space-y-4">
+      <div className="flex flex-wrap items-center gap-1.5">
+        <span className="text-[12px] text-[var(--text-muted)] mr-1">Input: [1, 2, 3, 4, 5]</span>
+        {(Object.keys(GATHERER_MODES) as GathererMode[]).map((id) => {
+          const active = id === mode;
+          return (
+            <button
+              key={id}
+              type="button"
+              aria-pressed={active}
+              onClick={() => setMode(id)}
+              className={`px-2.5 py-1 text-[12px] font-mono-tabular font-medium cursor-pointer transition-all ${
+                active ? 'theme-btn-primary' : 'theme-btn-secondary'
+              }`}
+            >
+              {GATHERER_MODES[id].label}
+            </button>
+          );
+        })}
+      </div>
+
+      <div key={mode} className="p-4 border space-y-2.5 animate-answer-in" style={{ backgroundColor: 'var(--accent-soft)', borderColor: 'var(--accent)', borderRadius: 'var(--radius-card)' }}>
+        <pre className="px-3 py-2 border font-mono-tabular text-[11.5px] overflow-x-auto" style={{ backgroundColor: 'var(--bg-surface)', borderColor: 'var(--border-subtle)', color: 'var(--text-primary)', borderRadius: 'var(--radius-control)' }}>
+          {g.op}
+        </pre>
+        <div className="flex flex-wrap gap-2 font-mono-tabular text-[12.5px]">
+          {g.output.map((chunk) => (
+            <span key={chunk} className="px-2.5 py-1 border font-semibold" style={{ backgroundColor: 'var(--bg-input)', borderColor: 'var(--border-strong)', color: 'var(--accent)', borderRadius: 'var(--radius-control)' }}>
+              {chunk}
+            </span>
+          ))}
+        </div>
+        <p className="text-[12px] text-[var(--text-secondary)]">{g.note}</p>
+      </div>
+    </div>
+  );
+}
+
+/* 39. Byte vs Character Stream Bridge (Interactive) */
+type IoBridgeMode = 'utf8-safe' | 'raw-byte-bug';
+
+function IoStreamBridgeDiagram() {
+  const [mode, setMode] = useState<IoBridgeMode>('utf8-safe');
+  const isSafe = mode === 'utf8-safe';
+
+  return (
+    <div className="space-y-4">
+      <div className="flex flex-wrap items-center gap-2">
+        <button
+          type="button"
+          aria-pressed={isSafe}
+          onClick={() => setMode('utf8-safe')}
+          className={`px-3 py-1.5 text-[12px] font-medium cursor-pointer transition-all ${
+            isSafe ? 'theme-btn-primary' : 'theme-btn-secondary'
+          }`}
+        >
+          InputStreamReader (UTF-8)
+        </button>
+        <button
+          type="button"
+          aria-pressed={!isSafe}
+          onClick={() => setMode('raw-byte-bug')}
+          className={`px-3 py-1.5 text-[12px] font-medium cursor-pointer transition-all ${
+            !isSafe ? 'theme-btn-primary' : 'theme-btn-secondary'
+          }`}
+        >
+          Naive (char) byte cast (bug!)
+        </button>
+      </div>
+
+      <div
+        key={mode}
+        className="p-4 border space-y-2.5 animate-answer-in"
+        style={{
+          backgroundColor: isSafe ? 'var(--accent-soft)' : 'var(--bg-code)',
+          borderColor: isSafe ? 'var(--accent)' : 'var(--border-strong)',
+          borderRadius: 'var(--radius-card)',
+        }}
+      >
+        <div className="font-mono-tabular text-[12px] text-[var(--text-secondary)]">
+          Source bytes for <strong>&quot;é&quot;</strong> (U+00E9): <code>[0xC3, 0xA9]</code> (2 UTF-8 bytes)
+        </div>
+        <div className="flex flex-wrap items-center gap-2 font-mono-tabular text-[12px]">
+          <span
+            className="px-2.5 py-1 border"
+            style={{ backgroundColor: 'var(--bg-surface)', borderColor: 'var(--border-subtle)', color: 'var(--text-primary)', borderRadius: 'var(--radius-control)' }}
+          >
+            FileInputStream (raw bytes)
+          </span>
+          <span style={{ color: 'var(--accent)' }}>→</span>
+          <span
+            className="px-2.5 py-1 border font-semibold"
+            style={{ backgroundColor: 'var(--bg-input)', borderColor: 'var(--border-strong)', color: isSafe ? 'var(--accent)' : 'var(--code-keyword)', borderRadius: 'var(--radius-control)' }}
+          >
+            {isSafe ? 'InputStreamReader(in, UTF_8) → BufferedReader' : '(char) b → treats each byte as Latin-1!'}
+          </span>
+          <span style={{ color: 'var(--accent)' }}>→</span>
+          <span
+            className="px-2.5 py-1 border font-semibold"
+            style={{ backgroundColor: 'var(--bg-surface)', borderColor: isSafe ? 'var(--accent)' : 'var(--code-keyword)', color: 'var(--text-primary)', borderRadius: 'var(--radius-control)' }}
+          >
+            {isSafe ? 'Output: "é" (1 char)' : 'Output: "Ã©" (mojibake!)'}
+          </span>
+        </div>
+        <p className="text-[12px] text-[var(--text-secondary)] leading-relaxed">
+          {isSafe
+            ? 'Always wrap byte streams with an explicit Charset (StandardCharsets.UTF_8) via InputStreamReader / OutputStreamWriter or BufferedReader — and buffer for syscall efficiency.'
+            : 'Casting raw bytes to char breaks every non-ASCII character (accented letters, CJK, emoji) because UTF-8 uses 1–4 bytes per code point.'}
+        </p>
+      </div>
+    </div>
+  );
+}
+
+/* 40. NIO ByteBuffer State Machine (Interactive) */
+interface BufferState {
+  id: string;
+  label: string;
+  pos: number;
+  lim: number;
+  cap: number;
+  cells: string[];
+  note: string;
+}
+
+const BUFFER_STATES: BufferState[] = [
+  {
+    id: 'allocate',
+    label: 'allocate(6)',
+    pos: 0,
+    lim: 6,
+    cap: 6,
+    cells: ['_', '_', '_', '_', '_', '_'],
+    note: 'Write mode: position=0, limit=capacity=6. Ready to accept up to 6 bytes.',
+  },
+  {
+    id: 'put',
+    label: 'put("ABC")',
+    pos: 3,
+    lim: 6,
+    cap: 6,
+    cells: ['A', 'B', 'C', '_', '_', '_'],
+    note: '3 bytes written; position advances to 3. Remaining writable space: 6 - 3 = 3.',
+  },
+  {
+    id: 'flip',
+    label: 'flip()',
+    pos: 0,
+    lim: 3,
+    cap: 6,
+    cells: ['A', 'B', 'C', '·', '·', '·'],
+    note: 'Switches to READ mode: limit = old position (3), position = 0. Now reads only A, B, C!',
+  },
+  {
+    id: 'get',
+    label: 'get() × 2',
+    pos: 2,
+    lim: 3,
+    cap: 6,
+    cells: ['a', 'b', 'C', '·', '·', '·'],
+    note: 'Read "A" and "B". One unread byte ("C") remains between position (2) and limit (3).',
+  },
+  {
+    id: 'rewind',
+    label: 'rewind()',
+    pos: 0,
+    lim: 3,
+    cap: 6,
+    cells: ['A', 'B', 'C', '·', '·', '·'],
+    note: 'Resets position=0 while keeping limit=3 — re-reads the exact same window A, B, C.',
+  },
+  {
+    id: 'compact',
+    label: 'compact()',
+    pos: 1,
+    lim: 6,
+    cap: 6,
+    cells: ['C', 'b', 'C', '_', '_', '_'],
+    note: 'Copies unread "C" to index 0, sets position=1, limit=capacity (6). Old backing bytes past position remain until overwritten.',
+  },
+  {
+    id: 'clear',
+    label: 'clear()',
+    pos: 0,
+    lim: 6,
+    cap: 6,
+    cells: ['C', '_', '_', '_', '_', '_'],
+    note: 'Resets position=0, limit=capacity (6) WITHOUT erasing backing bytes — unread data is overwritten later.',
+  },
+];
+
+function NioByteBufferStatesDiagram() {
+  const [idx, setIdx] = useState(0);
+  const s = BUFFER_STATES[idx];
+
+  return (
+    <div className="space-y-4">
+      <div className="flex flex-wrap items-center gap-1.5">
+        {BUFFER_STATES.map((st, i) => {
+          const active = i === idx;
+          return (
+            <button
+              key={st.id}
+              type="button"
+              aria-pressed={active}
+              onClick={() => setIdx(i)}
+              className={`px-2.5 py-1 text-[12px] font-mono-tabular font-medium cursor-pointer transition-all ${
+                active ? 'theme-btn-primary' : 'theme-btn-secondary'
+              }`}
+            >
+              {st.label}
+            </button>
+          );
+        })}
+      </div>
+
+      <div
+        key={s.id}
+        className="p-4 border space-y-3 animate-answer-in"
+        style={{ backgroundColor: 'var(--bg-code)', borderColor: 'var(--border-subtle)', borderRadius: 'var(--radius-card)' }}
+      >
+        <div className="grid grid-cols-6 gap-1.5 font-mono-tabular text-center text-[13px]">
+          {s.cells.map((val, i) => {
+            const inActiveWindow = i >= s.pos && i < s.lim;
+            const isPos = i === s.pos;
+            return (
+              <div
+                key={i}
+                className="py-2 border flex flex-col items-center gap-0.5"
+                style={{
+                  backgroundColor: inActiveWindow ? 'var(--accent-soft)' : 'var(--bg-surface)',
+                  borderColor: isPos ? 'var(--accent)' : 'var(--border-subtle)',
+                  color: inActiveWindow ? 'var(--text-primary)' : 'var(--text-muted)',
+                  borderRadius: 'var(--radius-control)',
+                }}
+              >
+                <span className="font-bold">{val}</span>
+                <span className="text-[10px] text-[var(--text-muted)]">
+                  [{i}]{isPos ? ' P' : ''}{i === s.lim - 1 ? ' L' : ''}
+                </span>
+              </div>
+            );
+          })}
+        </div>
+        <div className="flex flex-wrap gap-4 font-mono-tabular text-[12px]" style={{ color: 'var(--text-secondary)' }}>
+          <span>position = <strong style={{ color: 'var(--accent)' }}>{s.pos}</strong></span>
+          <span>limit = <strong>{s.lim}</strong></span>
+          <span>capacity = <strong>{s.cap}</strong></span>
+          <span>remaining = <strong>{s.lim - s.pos}</strong></span>
+        </div>
+        <p className="text-[12px] text-[var(--text-secondary)] leading-relaxed">{s.note}</p>
+      </div>
+    </div>
+  );
+}
+
+/* 41. Serialization & Format Security Map (Interactive) */
+type SerMode = 'java-native' | 'records' | 'json-proto';
+
+const SER_MODES: Record<
+  SerMode,
+  { label: string; risk: string; summary: string; guidance: string }
+> = {
+  'java-native': {
+    label: 'Java Serializable (Legacy)',
+    risk: 'High Risk (Gadget Chains)',
+    summary: 'Deserialization runs arbitrary readObject() / readResolve() hooks on untrusted class graphs BEFORE type checks.',
+    guidance: 'Avoid for untrusted input. If required, enforce a strict allowlist with ObjectInputFilter (Java 9+ / JEP 415 JVM-wide filter factory in Java 17+).',
+  },
+  records: {
+    label: 'Java Records (Java 16+)',
+    risk: 'Safer (Constructor-based)',
+    summary: 'Records deserialize by invoking their canonical constructor — validating invariants cleanly with no hidden field mutation or readObject() bypass.',
+    guidance: 'Still verify class allowlists via ObjectInputFilter when using ObjectInputStream, since stream framing itself can carry arbitrary types.',
+  },
+  'json-proto': {
+    label: 'JSON / Protobuf / XML (StAX)',
+    risk: 'Low Risk (Data Only)',
+    summary: 'Decodes passive data into explicit target schemas without invoking arbitrary gadget constructors or executing bytecode.',
+    guidance: 'Prefer Jackson/Gson (strict DTO binding, disable default typing), Protobuf, or Avro for APIs, caches, and persisted state.',
+  },
+};
+
+function SerializationDefenseMapDiagram() {
+  const [mode, setMode] = useState<SerMode>('json-proto');
+  const m = SER_MODES[mode];
+
+  return (
+    <div className="space-y-4">
+      <div className="flex flex-wrap items-center gap-1.5">
+        {(Object.keys(SER_MODES) as SerMode[]).map((id) => {
+          const active = id === mode;
+          return (
+            <button
+              key={id}
+              type="button"
+              aria-pressed={active}
+              onClick={() => setMode(id)}
+              className={`px-2.5 py-1 text-[12px] font-medium cursor-pointer transition-all ${
+                active ? 'theme-btn-primary' : 'theme-btn-secondary'
+              }`}
+            >
+              {SER_MODES[id].label}
+            </button>
+          );
+        })}
+      </div>
+
+      <div
+        key={mode}
+        className="p-4 border space-y-2 animate-answer-in"
+        style={{
+          backgroundColor: mode === 'java-native' ? 'var(--bg-code)' : 'var(--accent-soft)',
+          borderColor: mode === 'java-native' ? 'var(--border-strong)' : 'var(--accent)',
+          borderRadius: 'var(--radius-card)',
+        }}
+      >
+        <div className="font-mono-tabular text-[12px]" style={{ color: mode === 'java-native' ? 'var(--code-keyword)' : 'var(--accent)' }}>
+          Risk Profile: <strong>{m.risk}</strong>
+        </div>
+        <p className="text-[12.5px] text-[var(--text-primary)] leading-relaxed">{m.summary}</p>
+        <p className="text-[12px] text-[var(--text-secondary)] leading-relaxed">{m.guidance}</p>
+      </div>
+    </div>
+  );
+}
+
+/* 42. Java 6-State Thread Lifecycle (Interactive) */
+type ThreadStateId = 'NEW' | 'RUNNABLE' | 'BLOCKED' | 'WAITING' | 'TIMED_WAITING' | 'TERMINATED';
+
+const THREAD_STATES: Record<ThreadStateId, { label: string; trigger: string; exit: string; note: string }> = {
+  NEW: {
+    label: 'NEW',
+    trigger: 'new Thread(runnable)',
+    exit: 't.start() → RUNNABLE',
+    note: 'Allocated on heap, not yet started by the OS scheduler. Calling start() twice throws IllegalThreadStateException.',
+  },
+  RUNNABLE: {
+    label: 'RUNNABLE',
+    trigger: 't.start() or unpark / lock acquired / notify',
+    exit: 'OS time-slice, I/O wait, lock contention, or return from run()',
+    note: 'Java combines "ready" and "running" into one RUNNABLE state — the OS thread scheduler decides when it actually executes on a CPU core.',
+  },
+  BLOCKED: {
+    label: 'BLOCKED',
+    trigger: 'Waiting to enter a synchronized block/method held by another thread',
+    exit: 'Monitor lock released → RUNNABLE',
+    note: 'Specifically monitor-lock contention! LockSupport.park() / ReentrantLock.lock() enter WAITING (not BLOCKED).',
+  },
+  WAITING: {
+    label: 'WAITING',
+    trigger: 'Object.wait(), Thread.join(), LockSupport.park()',
+    exit: 'notify()/notifyAll() (via BLOCKED to re-acquire monitor), target ends, unpark(), or interrupt()',
+    note: 'Indefinite wait until another thread explicitly signals it. No CPU consumed while parked.',
+  },
+  TIMED_WAITING: {
+    label: 'TIMED_WAITING',
+    trigger: 'sleep(ms), wait(ms), join(ms), parkNanos(ns)',
+    exit: 'Timeout expires, signal, or interrupt() (wait() re-enters BLOCKED first to re-acquire monitor)',
+    note: 'Same as WAITING, but bounded by a deadline. Note: sleep() does NOT release held monitor locks!',
+  },
+  TERMINATED: {
+    label: 'TERMINATED',
+    trigger: 'run() returns normally OR uncaught exception escapes',
+    exit: 'None (terminal state — cannot be restarted)',
+    note: 'isAlive() returns false. You cannot call start() again on a terminated Thread.',
+  },
+};
+
+function ThreadLifecycleStatesDiagram() {
+  const [selected, setSelected] = useState<ThreadStateId>('RUNNABLE');
+  const st = THREAD_STATES[selected];
+
+  return (
+    <div className="space-y-4">
+      <div className="flex flex-wrap items-center gap-1.5">
+        {(Object.keys(THREAD_STATES) as ThreadStateId[]).map((id) => {
+          const active = id === selected;
+          return (
+            <button
+              key={id}
+              type="button"
+              aria-pressed={active}
+              onClick={() => setSelected(id)}
+              className={`px-2.5 py-1 text-[11.5px] font-mono-tabular font-medium cursor-pointer transition-all ${
+                active ? 'theme-btn-primary' : 'theme-btn-secondary'
+              }`}
+            >
+              {id}
+            </button>
+          );
+        })}
+      </div>
+
+      <div
+        key={selected}
+        className="p-4 border space-y-2 animate-answer-in"
+        style={{ backgroundColor: 'var(--bg-code)', borderColor: 'var(--border-subtle)', borderRadius: 'var(--radius-card)' }}
+      >
+        <div className="font-mono-tabular text-[12px]" style={{ color: 'var(--accent)' }}>
+          State: <strong>Thread.State.{st.label}</strong>
+        </div>
+        <div className="text-[12px] text-[var(--text-primary)] space-y-1">
+          <div><strong>Entered via:</strong> <code>{st.trigger}</code></div>
+          <div><strong>Leaves via:</strong> <code>{st.exit}</code></div>
+        </div>
+        <p className="text-[12px] text-[var(--text-secondary)] leading-relaxed">{st.note}</p>
+      </div>
+    </div>
+  );
+}
+
+/* 43. JMM Happens-Before & volatile Visibility (Interactive) */
+type JmmMode = 'volatile' | 'no-volatile';
+
+function JmmHappensBeforeDiagram() {
+  const [mode, setMode] = useState<JmmMode>('volatile');
+  const isSafe = mode === 'volatile';
+
+  return (
+    <div className="space-y-4">
+      <div className="flex flex-wrap items-center gap-2">
+        <button
+          type="button"
+          aria-pressed={isSafe}
+          onClick={() => setMode('volatile')}
+          className={`px-3 py-1.5 text-[12px] font-medium cursor-pointer transition-all ${
+            isSafe ? 'theme-btn-primary' : 'theme-btn-secondary'
+          }`}
+        >
+          With volatile ready (happens-before!)
+        </button>
+        <button
+          type="button"
+          aria-pressed={!isSafe}
+          onClick={() => setMode('no-volatile')}
+          className={`px-3 py-1.5 text-[12px] font-medium cursor-pointer transition-all ${
+            !isSafe ? 'theme-btn-primary' : 'theme-btn-secondary'
+          }`}
+        >
+          Plain boolean ready (data race!)
+        </button>
+      </div>
+
+      <div
+        key={mode}
+        className="p-4 border space-y-2.5 animate-answer-in font-mono-tabular text-[12px]"
+        style={{
+          backgroundColor: isSafe ? 'var(--accent-soft)' : 'var(--bg-code)',
+          borderColor: isSafe ? 'var(--accent)' : 'var(--border-strong)',
+          borderRadius: 'var(--radius-card)',
+        }}
+      >
+        <div className="text-[var(--text-primary)]">
+          <strong>Thread A (Writer):</strong> data = 42; {isSafe ? '→ [release: StoreStore + StoreLoad] → ready = true (volatile write)' : '→ (may reorder!) → ready = true'}
+        </div>
+        <div className="text-[var(--text-primary)]">
+          <strong>Thread B (Reader):</strong> while (!ready) {'{}'} {isSafe ? '→ [acquire: LoadLoad + LoadStore] → reads data == 42 GUARANTEED!' : '→ may spin FOREVER (cached false) OR see data == 0!'}
+        </div>
+        <p className="font-sans text-[12px] text-[var(--text-secondary)] leading-relaxed">
+          {isSafe
+            ? 'In JMM, a volatile write happens-before every subsequent volatile read of the same variable — publishing BOTH ready AND every prior write (data = 42) transitively.'
+            : 'Without volatile/synchronized, JIT/CPU may hoist ready into a register or reorder writes across threads — causing infinite loops or stale reads.'}
+        </p>
+      </div>
+    </div>
+  );
+}
+
+/* 44. ThreadPoolExecutor Task Routing Flow (Interactive) */
+type PoolStep = 'core' | 'queue' | 'max' | 'reject';
+
+const POOL_STEPS: Record<PoolStep, { label: string; condition: string; action: string; trap: string }> = {
+  core: {
+    label: '1. < corePoolSize',
+    condition: 'runningThreads < corePoolSize',
+    action: 'Spawn a new core worker thread immediately to execute the task (even if idle threads exist!).',
+    trap: 'Core threads stay alive even when idle unless allowCoreThreadTimeOut(true) is set.',
+  },
+  queue: {
+    label: '2. Queue task',
+    condition: 'runningThreads >= corePoolSize && workQueue.offer(task)',
+    action: 'Enqueue task into workQueue (e.g., ArrayBlockingQueue) waiting for an existing core thread.',
+    trap: 'TRAP: Executors.newFixedThreadPool() uses an UNBOUNDED LinkedBlockingQueue — maxPoolSize is never reached and memory can OOM!',
+  },
+  max: {
+    label: '3. < maxPoolSize',
+    condition: 'workQueue FULL && runningThreads < maximumPoolSize',
+    action: 'Spawn a temporary non-core worker thread to handle the burst load.',
+    trap: 'Non-core threads exit after keepAliveTime of inactivity.',
+  },
+  reject: {
+    label: '4. Reject!',
+    condition: 'workQueue FULL && runningThreads == maximumPoolSize',
+    action: 'Invoke RejectedExecutionHandler: AbortPolicy (throws), CallerRunsPolicy (backpressure!), DiscardPolicy, or DiscardOldestPolicy.',
+    trap: 'CallerRunsPolicy slows producers naturally by running the task on the submitting thread.',
+  },
+};
+
+function ThreadPoolExecutionFlowDiagram() {
+  const [step, setStep] = useState<PoolStep>('queue');
+  const s = POOL_STEPS[step];
+
+  return (
+    <div className="space-y-4">
+      <div className="flex flex-wrap items-center gap-1.5">
+        {(Object.keys(POOL_STEPS) as PoolStep[]).map((id) => {
+          const active = id === step;
+          return (
+            <button
+              key={id}
+              type="button"
+              aria-pressed={active}
+              onClick={() => setStep(id)}
+              className={`px-2.5 py-1 text-[12px] font-mono-tabular font-medium cursor-pointer transition-all ${
+                active ? 'theme-btn-primary' : 'theme-btn-secondary'
+              }`}
+            >
+              {POOL_STEPS[id].label}
+            </button>
+          );
+        })}
+      </div>
+
+      <div
+        key={step}
+        className="p-4 border space-y-2 animate-answer-in"
+        style={{ backgroundColor: 'var(--bg-code)', borderColor: 'var(--border-subtle)', borderRadius: 'var(--radius-card)' }}
+      >
+        <div className="font-mono-tabular text-[12px]" style={{ color: 'var(--accent)' }}>
+          Condition: <code>{s.condition}</code>
+        </div>
+        <p className="text-[12.5px] text-[var(--text-primary)] leading-relaxed">{s.action}</p>
+        <p className="text-[12px] text-[var(--text-secondary)] leading-relaxed">{s.trap}</p>
+      </div>
+    </div>
+  );
+}
+
+/* 45. Virtual Threads Carrier Mounting & Pinning (Interactive) */
+type LoomMode = 'unmount' | 'pin-21' | 'unpin-24';
+
+const LOOM_MODES: Record<LoomMode, { label: string; badge: string; detail: string; outcome: string }> = {
+  unmount: {
+    label: 'Normal blocking I/O (21+)',
+    badge: 'Unmounts cleanly',
+    detail: 'Virtual thread calls socket.read() → JVM saves its stack chunk to the heap and UNMOUNTS it from the carrier OS thread.',
+    outcome: 'Carrier immediately runs another virtual thread → scales to 1,000,000+ concurrent I/O tasks!',
+  },
+  'pin-21': {
+    label: 'synchronized + I/O (Java 21–23)',
+    badge: 'PINNED!',
+    detail: 'Inside a synchronized block on Java 21–23, the virtual thread CANNOT unmount from its carrier OS thread during blocking I/O.',
+    outcome: 'Throughput collapses under high concurrency! Fix on 21–23: replace synchronized with ReentrantLock.',
+  },
+  'unpin-24': {
+    label: 'synchronized + I/O (Java 24+, JEP 491)',
+    badge: 'FIXED — Unmounts!',
+    detail: 'JEP 491 (Java 24) rewrote monitor locking so virtual threads unmount cleanly even while holding synchronized monitors during I/O.',
+    outcome: 'Pinning now occurs mainly inside native frames (JNI) or foreign-function calls.',
+  },
+};
+
+function VirtualThreadsMountingDiagram() {
+  const [mode, setMode] = useState<LoomMode>('unmount');
+  const m = LOOM_MODES[mode];
+
+  return (
+    <div className="space-y-4">
+      <div className="flex flex-wrap items-center gap-1.5">
+        {(Object.keys(LOOM_MODES) as LoomMode[]).map((id) => {
+          const active = id === mode;
+          return (
+            <button
+              key={id}
+              type="button"
+              aria-pressed={active}
+              onClick={() => setMode(id)}
+              className={`px-2.5 py-1 text-[12px] font-medium cursor-pointer transition-all ${
+                active ? 'theme-btn-primary' : 'theme-btn-secondary'
+              }`}
+            >
+              {LOOM_MODES[id].label}
+            </button>
+          );
+        })}
+      </div>
+
+      <div
+        key={mode}
+        className="p-4 border space-y-2 animate-answer-in"
+        style={{
+          backgroundColor: mode === 'pin-21' ? 'var(--bg-code)' : 'var(--accent-soft)',
+          borderColor: mode === 'pin-21' ? 'var(--border-strong)' : 'var(--accent)',
+          borderRadius: 'var(--radius-card)',
+        }}
+      >
+        <div className="font-mono-tabular text-[12px]" style={{ color: mode === 'pin-21' ? 'var(--code-keyword)' : 'var(--accent)' }}>
+          Carrier Status: <strong>{m.badge}</strong>
+        </div>
+        <p className="text-[12.5px] text-[var(--text-primary)] leading-relaxed">{m.detail}</p>
+        <p className="text-[12px] text-[var(--text-secondary)] leading-relaxed">{m.outcome}</p>
+      </div>
+    </div>
+  );
+}
+
+/* 46. ClassLoader Parent Delegation Chain (Interactive) */
+type DelegationMode = 'parent-first' | 'child-first';
+
+function ClassLoaderDelegationDiagram() {
+  const [mode, setMode] = useState<DelegationMode>('parent-first');
+  const isParent = mode === 'parent-first';
+
+  const steps = isParent
+    ? [
+        '1. AppClassLoader receives loadClass("java.lang.String") → delegates UP to PlatformClassLoader (custom loaders override findClass()).',
+        '2. PlatformClassLoader delegates UP to Bootstrap ClassLoader (native C++).',
+        '3. Bootstrap finds java.lang.String in java.base and returns it — user code CANNOT spoof core JDK classes!',
+      ]
+    : [
+        '1. Plugin/WAR ClassLoader overrides loadClass() to check its OWN classpath FIRST (still protecting java.* / core packages!).',
+        '2. Allows two plugins/WARs in the same JVM to load DIFFERENT versions of the same library (e.g., Jackson 2.15 vs 2.17).',
+        '3. Delegates UP to parent only if not found locally (used by Tomcat, OSGi, plugin hosts).',
+      ];
+
+  return (
+    <div className="space-y-4">
+      <div className="flex flex-wrap items-center gap-2">
+        <button
+          type="button"
+          aria-pressed={isParent}
+          onClick={() => setMode('parent-first')}
+          className={`px-3 py-1.5 text-[12px] font-medium cursor-pointer transition-all ${
+            isParent ? 'theme-btn-primary' : 'theme-btn-secondary'
+          }`}
+        >
+          Standard Parent Delegation
+        </button>
+        <button
+          type="button"
+          aria-pressed={!isParent}
+          onClick={() => setMode('child-first')}
+          className={`px-3 py-1.5 text-[12px] font-medium cursor-pointer transition-all ${
+            !isParent ? 'theme-btn-primary' : 'theme-btn-secondary'
+          }`}
+        >
+          Child-First Isolation (Plugins/WARs)
+        </button>
+      </div>
+
+      <div
+        key={mode}
+        className="border divide-y overflow-hidden animate-answer-in"
+        style={{
+          backgroundColor: isParent ? 'var(--accent-soft)' : 'var(--bg-code)',
+          borderColor: isParent ? 'var(--accent)' : 'var(--border-strong)',
+          borderRadius: 'var(--radius-card)',
+        }}
+      >
+        {steps.map((s) => (
+          <div key={s} className="px-3.5 py-2.5 text-[12px] text-[var(--text-primary)]" style={{ borderColor: 'var(--border-subtle)' }}>
+            {s}
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+/* 47. 64-bit JVM Object Header Layout (Interactive) */
+type HeaderMode = 'compressed' | 'uncompressed' | 'compact25';
+
+const HEADER_MODES: Record<HeaderMode, { label: string; headerBytes: number; mark: string; klass: string; sampleObj: string; note: string }> = {
+  compressed: {
+    label: 'Compressed OOPs (Default <32 GB)',
+    headerBytes: 12,
+    mark: 'Mark Word (8 B): hash, GC age, lock bits',
+    klass: 'Compressed Klass Ptr (4 B)',
+    sampleObj: 'new Object() = 12 B header + 4 B padding = 16 B',
+    note: 'Default on 64-bit HotSpot when heap < ~32 GB (-XX:+UseCompressedOops / UseCompressedClassPointers).',
+  },
+  uncompressed: {
+    label: 'Uncompressed (>32 GB Heap)',
+    headerBytes: 16,
+    mark: 'Mark Word (8 B): hash, GC age, lock bits',
+    klass: 'Full Klass Ptr (8 B)',
+    sampleObj: 'new Object() = 16 B header + 0 B padding = 16 B',
+    note: 'Beyond ~32 GB (with default 8-byte alignment), 32-bit shifted offsets cannot address the whole heap — pointer sizes jump to 8 B each!',
+  },
+  compact25: {
+    label: 'Compact Object Headers (Java 24/25)',
+    headerBytes: 8,
+    mark: 'Single 64-bit Header (8 B): 22-bit Klass ID (1 KB blocks) + GC age + lock bits',
+    klass: '',
+    sampleObj: 'new Object() = 8 B header + 0 B padding = 8 B (-50%!)',
+    note: 'JEP 450 (experimental Java 24) / JEP 519 (product opt-in flag Java 25: -XX:+UseCompactObjectHeaders, not default yet) cuts typical heap usage 10–20%!',
+  },
+};
+
+function ObjectHeaderLayoutDiagram() {
+  const [mode, setMode] = useState<HeaderMode>('compressed');
+  const h = HEADER_MODES[mode];
+
+  return (
+    <div className="space-y-4">
+      <div className="flex flex-wrap items-center gap-1.5">
+        {(Object.keys(HEADER_MODES) as HeaderMode[]).map((id) => {
+          const active = id === mode;
+          return (
+            <button
+              key={id}
+              type="button"
+              aria-pressed={active}
+              onClick={() => setMode(id)}
+              className={`px-2.5 py-1 text-[12px] font-medium cursor-pointer transition-all ${
+                active ? 'theme-btn-primary' : 'theme-btn-secondary'
+              }`}
+            >
+              {HEADER_MODES[id].label}
+            </button>
+          );
+        })}
+      </div>
+
+      <div
+        key={mode}
+        className="p-4 border space-y-2.5 animate-answer-in font-mono-tabular text-[12px]"
+        style={{ backgroundColor: 'var(--bg-code)', borderColor: 'var(--border-subtle)', borderRadius: 'var(--radius-card)' }}
+      >
+        <div className="flex flex-wrap gap-2">
+          <span className="px-3 py-1.5 border font-semibold" style={{ backgroundColor: 'var(--accent-soft)', borderColor: 'var(--accent)', color: 'var(--text-primary)', borderRadius: 'var(--radius-control)' }}>
+            {h.mark}
+          </span>
+          {h.klass && (
+            <span className="px-3 py-1.5 border" style={{ backgroundColor: 'var(--bg-surface)', borderColor: 'var(--border-strong)', color: 'var(--text-primary)', borderRadius: 'var(--radius-control)' }}>
+              {h.klass}
+            </span>
+          )}
+        </div>
+        <div style={{ color: 'var(--accent)' }}>
+          Header size: <strong>{h.headerBytes} bytes</strong> · {h.sampleObj}
+        </div>
+        <p className="font-sans text-[12px] text-[var(--text-secondary)] leading-relaxed">{h.note}</p>
+      </div>
+    </div>
+  );
+}
+
+/* 48. Tiered JIT Compilation Pipeline (Interactive) */
+type TierId = 't0' | 't13' | 't4' | 'deopt';
+
+const TIER_INFO: Record<TierId, { label: string; compiler: string; speed: string; detail: string }> = {
+  t0: {
+    label: 'Tier 0 · Interpreter',
+    compiler: 'Bytecode Interpreter',
+    speed: 'Instant startup, lowest peak speed',
+    detail: 'Executes bytecode immediately with zero compile latency while counting method invocations and loop back-edges.',
+  },
+  t13: {
+    label: 'Tiers 1–3 · C1 (Client)',
+    compiler: 'Fast optimizing compiler',
+    speed: 'Fast compile, moderate speed + profiling',
+    detail: 'Tier 1 (no profile, trivial methods), Tier 2 (limited profile when C2 is backlogged), Tier 3 (full branch/type profile feeding C2 Tier 4).',
+  },
+  t4: {
+    label: 'Tier 4 · C2 (Server)',
+    compiler: 'Aggressive optimizing compiler',
+    speed: 'Slower compile, peak native machine code',
+    detail: 'Uses Tier 3 profiles for speculative inlining, escape analysis, scalar replacement, lock elision, and SIMD auto-vectorization.',
+  },
+  deopt: {
+    label: 'Deoptimization Trap',
+    compiler: 'Uncommon Trap → Tier 0',
+    speed: 'Falls back safely when assumptions break',
+    detail: 'If a speculative assumption fails (e.g., a previously monomorphic call site sees a new subclass), C2 jumps back to Interpreter, updates profiles, and recompiles.',
+  },
+};
+
+function TieredJitPipelineDiagram() {
+  const [tier, setTier] = useState<TierId>('t4');
+  const t = TIER_INFO[tier];
+
+  return (
+    <div className="space-y-4">
+      <div className="flex flex-wrap items-center gap-1.5">
+        {(Object.keys(TIER_INFO) as TierId[]).map((id) => {
+          const active = id === tier;
+          return (
+            <button
+              key={id}
+              type="button"
+              aria-pressed={active}
+              onClick={() => setTier(id)}
+              className={`px-2.5 py-1 text-[12px] font-medium cursor-pointer transition-all ${
+                active ? 'theme-btn-primary' : 'theme-btn-secondary'
+              }`}
+            >
+              {TIER_INFO[id].label}
+            </button>
+          );
+        })}
+      </div>
+
+      <div
+        key={tier}
+        className="p-4 border space-y-2 animate-answer-in"
+        style={{
+          backgroundColor: tier === 'deopt' ? 'var(--bg-code)' : 'var(--accent-soft)',
+          borderColor: tier === 'deopt' ? 'var(--border-strong)' : 'var(--accent)',
+          borderRadius: 'var(--radius-card)',
+        }}
+      >
+        <div className="font-mono-tabular text-[12px]" style={{ color: tier === 'deopt' ? 'var(--code-keyword)' : 'var(--accent)' }}>
+          <strong>{t.compiler}</strong> · {t.speed}
+        </div>
+        <p className="text-[12.5px] text-[var(--text-primary)] leading-relaxed">{t.detail}</p>
+      </div>
+    </div>
+  );
+}
+
+/* 49. GC Collector Selector Matrix (Interactive) */
+type GcId = 'serial' | 'parallel' | 'g1' | 'zgc' | 'shenandoah';
+
+const GC_INFO: Record<GcId, { label: string; flag: string; pause: string; heap: string; bestFor: string }> = {
+  serial: {
+    label: 'Serial GC',
+    flag: '-XX:+UseSerialGC',
+    pause: 'Stop-the-world (single thread)',
+    heap: 'Tiny (< 100 MB–1 GB)',
+    bestFor: 'CLI tools, single-core containers, minimal memory footprint.',
+  },
+  parallel: {
+    label: 'Parallel GC',
+    flag: '-XX:+UseParallelGC',
+    pause: 'Higher STW pauses (multi-thread)',
+    heap: 'Medium–Large',
+    bestFor: 'Batch jobs, offline analytics, max throughput where pauses are acceptable.',
+  },
+  g1: {
+    label: 'G1GC (Default JDK 9+)',
+    flag: '-XX:+UseG1GC',
+    pause: 'Balanced (~10–200 ms target)',
+    heap: '4 GB – 64 GB+',
+    bestFor: 'General-purpose servers & microservices balancing latency and throughput.',
+  },
+  zgc: {
+    label: 'ZGC (Gen default 23+, only 24+)',
+    flag: '-XX:+UseZGC',
+    pause: 'Sub-millisecond (< 1 ms, independent of heap size!)',
+    heap: 'Multi-GB to Multi-TB',
+    bestFor: 'Ultra-low-latency APIs & huge heaps. Generational ZGC is default in Java 23+ (JEP 474/490). Note: no Compressed OOPs (all refs are 8 B).',
+  },
+  shenandoah: {
+    label: 'Shenandoah GC',
+    flag: '-XX:+UseShenandoahGC',
+    pause: 'Sub-millisecond to few ms (concurrent compaction)',
+    heap: 'Medium to Multi-GB',
+    bestFor: 'Low-latency OpenJDK workloads (note: not bundled in Oracle JDK builds; Generational mode finalized in Java 25, JEP 521).',
+  },
+};
+
+function GcCollectorMatrixDiagram() {
+  const [gc, setGc] = useState<GcId>('g1');
+  const g = GC_INFO[gc];
+
+  return (
+    <div className="space-y-4">
+      <div className="flex flex-wrap items-center gap-1.5">
+        {(Object.keys(GC_INFO) as GcId[]).map((id) => {
+          const active = id === gc;
+          return (
+            <button
+              key={id}
+              type="button"
+              aria-pressed={active}
+              onClick={() => setGc(id)}
+              className={`px-2.5 py-1 text-[12px] font-medium cursor-pointer transition-all ${
+                active ? 'theme-btn-primary' : 'theme-btn-secondary'
+              }`}
+            >
+              {GC_INFO[id].label}
+            </button>
+          );
+        })}
+      </div>
+
+      <div
+        key={gc}
+        className="p-4 border space-y-2 animate-answer-in"
+        style={{ backgroundColor: 'var(--bg-code)', borderColor: 'var(--border-subtle)', borderRadius: 'var(--radius-card)' }}
+      >
+        <div className="font-mono-tabular text-[12px]" style={{ color: 'var(--accent)' }}>
+          Flag: <code>{g.flag}</code>
+        </div>
+        <div className="text-[12px] text-[var(--text-primary)] space-y-1">
+          <div><strong>Pause profile:</strong> {g.pause}</div>
+          <div><strong>Typical heap:</strong> {g.heap}</div>
+        </div>
+        <p className="text-[12px] text-[var(--text-secondary)] leading-relaxed">{g.bestFor}</p>
+      </div>
+    </div>
+  );
+}
+
+/* 50. Annotation Retention Policy Lifecycle (Interactive) */
+type RetentionId = 'SOURCE' | 'CLASS' | 'RUNTIME';
+
+const RETENTION_INFO: Record<RetentionId, { label: string; survives: string; tools: string; examples: string }> = {
+  SOURCE: {
+    label: 'RetentionPolicy.SOURCE',
+    survives: 'Discarded by javac after compilation (NOT in .class file)',
+    tools: 'javac compiler checks, annotation processors (APT / Lombok / MapStruct)',
+    examples: '@Override, @SuppressWarnings, @FunctionalInterface',
+  },
+  CLASS: {
+    label: 'RetentionPolicy.CLASS (Default!)',
+    survives: 'Stored in .class bytecode, IGNORED by JVM at runtime',
+    tools: 'Bytecode analyzers, build-time weavers, Class-File API / ASM tools',
+    examples: '@Nullable (some libs), bytecode instrumentation markers',
+  },
+  RUNTIME: {
+    label: 'RetentionPolicy.RUNTIME',
+    survives: 'Stored in .class AND visible via Reflection at runtime',
+    tools: 'Spring, Jakarta EE, Jackson, JUnit, Hibernate, custom DI frameworks',
+    examples: '@RestController, @Test, @Deprecated, @Entity',
+  },
+};
+
+function AnnotationRetentionPipelineDiagram() {
+  const [ret, setRet] = useState<RetentionId>('RUNTIME');
+  const r = RETENTION_INFO[ret];
+
+  return (
+    <div className="space-y-4">
+      <div className="flex flex-wrap items-center gap-1.5">
+        {(Object.keys(RETENTION_INFO) as RetentionId[]).map((id) => {
+          const active = id === ret;
+          return (
+            <button
+              key={id}
+              type="button"
+              aria-pressed={active}
+              onClick={() => setRet(id)}
+              className={`px-2.5 py-1 text-[12px] font-mono-tabular font-medium cursor-pointer transition-all ${
+                active ? 'theme-btn-primary' : 'theme-btn-secondary'
+              }`}
+            >
+              {id}
+            </button>
+          );
+        })}
+      </div>
+
+      <div
+        key={ret}
+        className="p-4 border space-y-2.5 animate-answer-in"
+        style={{ backgroundColor: 'var(--bg-code)', borderColor: 'var(--border-subtle)', borderRadius: 'var(--radius-card)' }}
+      >
+        <div className="flex flex-wrap items-center gap-1.5 font-mono-tabular text-[11px]">
+          {(['SOURCE', 'CLASS', 'RUNTIME'] as RetentionId[]).map((stage, idx) => {
+            const rank = { SOURCE: 0, CLASS: 1, RUNTIME: 2 };
+            const alive = idx <= rank[ret];
+            return (
+              <span
+                key={stage}
+                className="px-2 py-0.5 border font-semibold"
+                style={{
+                  backgroundColor: alive ? 'var(--accent-soft)' : 'var(--bg-surface)',
+                  borderColor: alive ? 'var(--accent)' : 'var(--border-subtle)',
+                  color: alive ? 'var(--accent)' : 'var(--text-muted)',
+                  borderRadius: 'var(--radius-control)',
+                }}
+              >
+                {idx === 0 ? '1. .java' : idx === 1 ? '2. .class' : '3. JVM'} {alive ? '✓' : '✕'}
+              </span>
+            );
+          })}
+        </div>
+        <div className="font-mono-tabular text-[12px]" style={{ color: 'var(--accent)' }}>
+          <strong>{r.label}</strong>
+        </div>
+        <div className="text-[12px] text-[var(--text-primary)] space-y-1">
+          <div><strong>Lifetime:</strong> {r.survives}</div>
+          <div><strong>Consumed by:</strong> {r.tools}</div>
+          <div><strong>Examples:</strong> <code>{r.examples}</code></div>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+/* 51. Metaprogramming & Invocation Strategy Picker (Interactive) */
+type MetaId = 'reflection' | 'proxy' | 'methodhandle' | 'classfile';
+
+const META_INFO: Record<MetaId, { label: string; speed: string; scope: string; bestFor: string }> = {
+  reflection: {
+    label: 'Reflection API',
+    speed: 'Slower (per-call boxing/checks; JIT may optimize hot steady calls)',
+    scope: 'Inspect/invoke any class, field, constructor, or method dynamically',
+    bestFor: 'DI containers, serializers, test runners, generic debugging utilities.',
+  },
+  proxy: {
+    label: 'JDK Dynamic Proxy',
+    speed: 'Moderate (routes every call through InvocationHandler)',
+    scope: 'Interfaces ONLY (cannot subclass concrete classes — use ByteBuddy for that!)',
+    bestFor: 'Lightweight AOP, RPC stubs, transaction/logging wrappers around interfaces.',
+  },
+  methodhandle: {
+    label: 'MethodHandle / VarHandle',
+    speed: 'Near-direct call speed (JIT-inlined when static final!)',
+    scope: 'Typed invocation & fine-grained memory ordering (acquire/release/opaque)',
+    bestFor: 'High-perf frameworks, invokedynamic bootstrap, safe Unsafe replacement.',
+  },
+  classfile: {
+    label: 'Class-File API (Java 24+)',
+    speed: 'Zero steady-state call overhead (one-time transform at build/load time)',
+    scope: 'Parse, generate, and transform .class files directly in the JDK (JEP 484)',
+    bestFor: 'Java Agents, mocking libraries, replacing brittle shaded ASM copies.',
+  },
+};
+
+function ProxyVsHandlesMatrixDiagram() {
+  const [id, setId] = useState<MetaId>('methodhandle');
+  const m = META_INFO[id];
+
+  return (
+    <div className="space-y-4">
+      <div className="flex flex-wrap items-center gap-1.5">
+        {(Object.keys(META_INFO) as MetaId[]).map((k) => {
+          const active = k === id;
+          return (
+            <button
+              key={k}
+              type="button"
+              aria-pressed={active}
+              onClick={() => setId(k)}
+              className={`px-2.5 py-1 text-[12px] font-medium cursor-pointer transition-all ${
+                active ? 'theme-btn-primary' : 'theme-btn-secondary'
+              }`}
+            >
+              {META_INFO[k].label}
+            </button>
+          );
+        })}
+      </div>
+
+      <div
+        key={id}
+        className="p-4 border space-y-2 animate-answer-in"
+        style={{ backgroundColor: 'var(--accent-soft)', borderColor: 'var(--accent)', borderRadius: 'var(--radius-card)' }}
+      >
+        <div className="text-[12px] text-[var(--text-primary)] space-y-1">
+          <div><strong>Speed:</strong> {m.speed}</div>
+          <div><strong>Scope:</strong> {m.scope}</div>
+          <div><strong>Best for:</strong> {m.bestFor}</div>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+/* 52. FFM API Arena Lifetime Scopes (Java 22+, Interactive) */
+type ArenaId = 'confined' | 'shared' | 'auto' | 'global';
+
+const ARENA_INFO: Record<ArenaId, { label: string; threads: string; close: string; useCase: string }> = {
+  confined: {
+    label: 'Arena.ofConfined()',
+    threads: 'Single owning thread ONLY (throws WrongThreadException otherwise!)',
+    close: 'Deterministic via try-with-resources (zero overhead!)',
+    useCase: 'Default choice for fast, scoped native buffers & C downcalls inside one request/method.',
+  },
+  shared: {
+    label: 'Arena.ofShared()',
+    threads: 'Safe across multiple threads concurrently',
+    close: 'Deterministic via try-with-resources (uses thread-local handshake on close)',
+    useCase: 'Off-heap buffers shared across worker threads or async stages with explicit teardown.',
+  },
+  auto: {
+    label: 'Arena.ofAuto()',
+    threads: 'Safe across multiple threads',
+    close: 'Automatic (GC-managed; NOT closeable manually)',
+    useCase: 'Long-lived off-heap segments whose lifetime mirrors Java objects (no deterministic unmap!).',
+  },
+  global: {
+    label: 'Arena.global()',
+    threads: 'Safe across all threads',
+    close: 'Never freed (lives for entire JVM lifetime)',
+    useCase: 'Static native constants, loaded C symbol lookup tables, singleton native memory.',
+  },
+};
+
+function FfmArenaLifecycleDiagram() {
+  const [arena, setArena] = useState<ArenaId>('confined');
+  const a = ARENA_INFO[arena];
+
+  return (
+    <div className="space-y-4">
+      <div className="flex flex-wrap items-center gap-1.5">
+        {(Object.keys(ARENA_INFO) as ArenaId[]).map((id) => {
+          const active = id === arena;
+          return (
+            <button
+              key={id}
+              type="button"
+              aria-pressed={active}
+              onClick={() => setArena(id)}
+              className={`px-2.5 py-1 text-[12px] font-mono-tabular font-medium cursor-pointer transition-all ${
+                active ? 'theme-btn-primary' : 'theme-btn-secondary'
+              }`}
+            >
+              {ARENA_INFO[id].label}
+            </button>
+          );
+        })}
+      </div>
+
+      <div
+        key={arena}
+        className="p-4 border space-y-2 animate-answer-in"
+        style={{ backgroundColor: 'var(--bg-code)', borderColor: 'var(--border-subtle)', borderRadius: 'var(--radius-card)' }}
+      >
+        <div className="font-mono-tabular text-[12px]" style={{ color: 'var(--accent)' }}>
+          <strong>{a.label}</strong>
+        </div>
+        <div className="text-[12px] text-[var(--text-primary)] space-y-1">
+          <div><strong>Thread access:</strong> {a.threads}</div>
+          <div><strong>Deallocation:</strong> {a.close}</div>
+        </div>
+        <p className="text-[12px] text-[var(--text-secondary)] leading-relaxed">{a.useCase}</p>
+      </div>
+    </div>
+  );
+}
+
 export function VisualDiagram({ variant, title, caption }: VisualDiagramProps) {
   let content: React.ReactNode;
   let badge: string | undefined;
@@ -3486,6 +5599,106 @@ export function VisualDiagram({ variant, title, caption }: VisualDiagramProps) {
     case 'logging-mdc-pipeline':
       badge = 'Interactive';
       content = <LoggingMdcPipelineDiagram />;
+      break;
+    case 'generics-variance-matrix':
+      badge = 'Interactive';
+      content = <GenericsVarianceMatrixDiagram />;
+      break;
+    case 'pecs-flow':
+      badge = 'Interactive PECS';
+      content = <PecsFlowDiagram />;
+      break;
+    case 'type-erasure-pipeline':
+      badge = 'Interactive';
+      content = <TypeErasurePipelineDiagram />;
+      break;
+    case 'heap-pollution-flow':
+      badge = 'Interactive';
+      content = <HeapPollutionFlowDiagram />;
+      break;
+    case 'collections-hierarchy-map':
+      badge = 'Interactive';
+      content = <CollectionsHierarchyMapDiagram />;
+      break;
+    case 'arraylist-vs-linkedlist':
+      badge = 'Interactive';
+      content = <ArrayListVsLinkedListDiagram />;
+      break;
+    case 'hashmap-bucket-tree':
+      badge = 'Interactive';
+      content = <HashMapBucketTreeDiagram />;
+      break;
+    case 'arraydeque-circular':
+      badge = 'Interactive';
+      content = <ArrayDequeCircularDiagram />;
+      break;
+    case 'stream-pipeline-fusion':
+      badge = 'Interactive';
+      content = <StreamPipelineFusionDiagram />;
+      break;
+    case 'collectors-decision-map':
+      badge = 'Interactive';
+      content = <CollectorsDecisionMapDiagram />;
+      break;
+    case 'gatherer-windows':
+      badge = 'Interactive';
+      content = <GathererWindowsDiagram />;
+      break;
+    case 'io-stream-bridge':
+      badge = 'Interactive';
+      content = <IoStreamBridgeDiagram />;
+      break;
+    case 'nio-bytebuffer-states':
+      badge = 'Interactive';
+      content = <NioByteBufferStatesDiagram />;
+      break;
+    case 'serialization-defense-map':
+      badge = 'Security Map';
+      content = <SerializationDefenseMapDiagram />;
+      break;
+    case 'thread-lifecycle-states':
+      badge = 'Interactive';
+      content = <ThreadLifecycleStatesDiagram />;
+      break;
+    case 'jmm-happens-before':
+      badge = 'Interactive JMM';
+      content = <JmmHappensBeforeDiagram />;
+      break;
+    case 'threadpool-execution-flow':
+      badge = 'Interactive';
+      content = <ThreadPoolExecutionFlowDiagram />;
+      break;
+    case 'virtual-threads-mounting':
+      badge = 'Interactive Loom';
+      content = <VirtualThreadsMountingDiagram />;
+      break;
+    case 'classloader-delegation':
+      badge = 'Interactive';
+      content = <ClassLoaderDelegationDiagram />;
+      break;
+    case 'object-header-layout':
+      badge = 'Memory Layout';
+      content = <ObjectHeaderLayoutDiagram />;
+      break;
+    case 'tiered-jit-pipeline':
+      badge = 'Interactive JIT';
+      content = <TieredJitPipelineDiagram />;
+      break;
+    case 'gc-collector-matrix':
+      badge = 'Interactive GC';
+      content = <GcCollectorMatrixDiagram />;
+      break;
+    case 'annotation-retention-pipeline':
+      badge = 'Interactive';
+      content = <AnnotationRetentionPipelineDiagram />;
+      break;
+    case 'proxy-vs-handles-matrix':
+      badge = 'Interactive';
+      content = <ProxyVsHandlesMatrixDiagram />;
+      break;
+    case 'ffm-arena-lifecycle':
+      badge = 'FFM API (22+)';
+      content = <FfmArenaLifecycleDiagram />;
       break;
     default:
       return null;

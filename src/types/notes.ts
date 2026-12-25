@@ -58,7 +58,32 @@ export type DiagramVariant =
   | 'exception-hierarchy-tree'
   | 'try-catch-finally-flow'
   | 'twr-suppressed-flow'
-  | 'logging-mdc-pipeline';
+  | 'logging-mdc-pipeline'
+  | 'generics-variance-matrix'
+  | 'pecs-flow'
+  | 'type-erasure-pipeline'
+  | 'heap-pollution-flow'
+  | 'collections-hierarchy-map'
+  | 'arraylist-vs-linkedlist'
+  | 'hashmap-bucket-tree'
+  | 'arraydeque-circular'
+  | 'stream-pipeline-fusion'
+  | 'collectors-decision-map'
+  | 'gatherer-windows'
+  | 'io-stream-bridge'
+  | 'nio-bytebuffer-states'
+  | 'serialization-defense-map'
+  | 'thread-lifecycle-states'
+  | 'jmm-happens-before'
+  | 'threadpool-execution-flow'
+  | 'virtual-threads-mounting'
+  | 'classloader-delegation'
+  | 'object-header-layout'
+  | 'tiered-jit-pipeline'
+  | 'gc-collector-matrix'
+  | 'annotation-retention-pipeline'
+  | 'proxy-vs-handles-matrix'
+  | 'ffm-arena-lifecycle';
 
 export type LessonBlock =
   | { type: 'heading'; id: string; text: string }
