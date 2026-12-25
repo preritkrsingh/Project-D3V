@@ -14,7 +14,7 @@ test('all 10 Chapter 3 Modern Type System sub-chapters have complete lessons, ze
   assert.equal(part3.chapters.length, 10);
 
   assert.equal(Object.keys(CHAPTER3_LESSONS).length, 10);
-  assert.equal(Object.keys(CHAPTER_LESSONS).length, 46);
+  assert.equal(Object.keys(CHAPTER_LESSONS).length, 53);
 
   const diagramVariants = new Set<string>();
   const asciiPattern = /[┌┐└┘├┤│▼▲]|──▶|────/;

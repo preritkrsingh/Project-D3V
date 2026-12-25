@@ -9,7 +9,7 @@ test('all 13 Chapter 2 OOP sub-chapters have complete lessons, zero ASCII diagra
   assert.equal(part2.chapters.length, 13);
 
   assert.equal(Object.keys(CHAPTER2_LESSONS).length, 13);
-  assert.equal(Object.keys(CHAPTER_LESSONS).length, 46);
+  assert.equal(Object.keys(CHAPTER_LESSONS).length, 53);
 
   const diagramVariants = new Set<string>();
   const asciiPattern = /[┌┐└┘├┤│▼▲]|──▶|────/;
