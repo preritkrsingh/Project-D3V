@@ -4,8 +4,8 @@ export const LESSONS_23_24_25: Record<string, ChapterLesson> = {
   'ch-23-object-contract': {
     chapterId: 'ch-23-object-contract',
     summary:
-      'Master the universal java.lang.Object contract every Java engineer must get right: readable toString(), the 5 mathematical rules of equals(), consistent hashCode() for HashMap/HashSet, and getClass() vs instanceof.',
-    readTime: '17 min read',
+      'Master the universal java.lang.Object contract plus safe copying: readable toString(), the 5 rules of equals(), consistent hashCode(), getClass() vs instanceof, identity vs value equality, shallow vs deep copies, and why copy constructors replace Cloneable.',
+    readTime: '20 min read',
     javaVersions: 'Java 8–25 LTS',
     blocks: [
       { type: 'heading', id: 'object-methods', text: 'Essential methods inherited from `java.lang.Object`' },
@@ -17,7 +17,7 @@ export const LESSONS_23_24_25: Record<string, ChapterLesson> = {
           ['`equals(Object o)`', 'Reference identity (`this == o`)', 'Logical value equality (two separate objects with same key/fields)'],
           ['`hashCode()`', 'VM identity-derived `int`', 'Required whenever you override `equals()` so `HashMap`/`HashSet` work'],
           ['`getClass()`', 'Returns exact runtime `Class<?>` (`final`)', 'Exact-type inspection (cannot be overridden)'],
-          ['`clone()`', 'Shallow field copy (throws if not `Cloneable`)', 'Generally avoid — prefer copy constructors (Lesson 24)'],
+          ['`clone()`', 'Shallow field copy (throws if not `Cloneable`)', 'Generally avoid — prefer copy constructors / `copyOf()` (see below)'],
           ['`wait()` / `notify()` / `notifyAll()`', 'Thread monitor coordination (`final`)', 'Low-level locking — prefer `java.util.concurrent` locks/queues (Part 7)'],
           ['`finalize()` *(deprecated Java 9+)*', 'Legacy GC hook (unpredictable, slow)', 'Never use — use `try-with-resources` (`AutoCloseable`) or `Cleaner`'],
         ],
@@ -111,58 +111,23 @@ public final class ProductCode {
         body: '`new BigDecimal("1.0").equals(new BigDecimal("1.00"))` returns **`false`** (different scale!), yet `compareTo()` returns **`0`**! In a `HashSet` they stay two elements, whereas in a `TreeSet` (which uses `compareTo`) they are treated as duplicates.',
       },
 
-      { type: 'heading', id: 'qa-ch23', text: 'Self-check questions' },
-      {
-        type: 'qa',
-        items: [
-          {
-            question: 'If `a.hashCode() == b.hashCode()`, must `a.equals(b)` be `true`?',
-            answer: 'No! Different objects can share the same 32-bit hash code (a hash collision). Only the reverse is mandatory: `a.equals(b)` implies `a.hashCode() == b.hashCode()`.',
-          },
-          {
-            question: 'What happens if you override `equals()` with parameter `equals(ProductCode other)` instead of `equals(Object other)`?',
-            answer: 'It **overloads** instead of overriding! `HashSet`, `HashMap`, and `List.contains()` call `equals(Object)`, so your method is completely ignored.',
-          },
-        ],
-      },
-
-      { type: 'heading', id: 'revision-ch23', text: 'Quick revision summary' },
-      {
-        type: 'list',
-        items: [
-          'Always override `hashCode()` together with `equals(Object)`, using the exact same immutable fields.',
-          'Always use `@Override` to guarantee you are not accidentally overloading `equals()`.',
-          'For pure data carriers in Java 16+, prefer `record` so all three `Object` methods stay bug-free automatically.',
-        ],
-      },
-    ],
-  },
-
-  'ch-24-copying-cloning': {
-    chapterId: 'ch-24-copying-cloning',
-    summary:
-      'Compare reference identity vs value equality, understand why Joshua Bloch recommends avoiding Cloneable/clone(), implement shallow vs deep copies safely, and write expressive copy constructors and static copy factories.',
-    readTime: '14 min read',
-    javaVersions: 'Java 8–25 LTS',
-    blocks: [
-      { type: 'heading', id: 'identity-vs-value', text: 'Identity equality (`==`) vs value equality (`.equals()`)' },
+      { type: 'heading', id: 'copying-cloning', text: 'Identity vs value equality, shallow/deep copies & `Cloneable`' },
       {
         type: 'paragraph',
-        text: '**Identity equality** checks whether two references point to the exact same allocation on the Heap (`System.identityHashCode(a)` helps inspect it). **Value equality** checks whether two distinct objects represent the same logical data. Strings, wrappers, `BigDecimal`, and records are all *value-like* types — compare them with `.equals()`.',
+        text: '**Identity equality** (`==`, `System.identityHashCode(a)`) checks whether two references point to the exact same Heap object; **value equality** (`.equals()`) checks logical data. For copying objects, a **shallow copy** duplicates references (sharing mutable nested objects!), while a **deep copy** recursively copies mutable nested state so changes stay isolated.',
       },
-
-      { type: 'heading', id: 'shallow-vs-deep', text: 'Shallow copy vs deep copy' },
       {
         type: 'table',
-        headers: ['Copy depth', 'Primitive fields', 'Mutable nested objects (arrays, `List`, custom classes)', 'Safe if mutated?'],
+        headers: ['Copy approach', 'Mutable nested objects', 'Verdict'],
         rows: [
-          ['**Shallow copy**', 'Values copied independently', 'Only the **reference** is copied (shared between original and copy!)', 'No — mutating a nested field affects both'],
-          ['**Deep copy**', 'Values copied independently', 'Each nested mutable object is **cloned/copied recursively**', 'Yes — completely isolated object graphs'],
+          ['**Copy constructor** (`new Customer(other)`)', 'You copy mutable fields explicitly (`new ArrayList<>(...)`)', '✅ **Preferred** — validates invariants, works with `final` fields'],
+          ['**Static factory** (`Customer.copyOf(other)`, `List.copyOf(list)`)', 'Returns isolated copy (or same ref if already immutable)', '✅ **Preferred** for immutable/collection APIs'],
+          ['**`Cloneable` / `Object.clone()`**', 'Shallow bit-copy by default; manual deep copy required', '⚠️ **Avoid in new code** — marker interface with no method, skips constructors, throws checked `CloneNotSupportedException`'],
         ],
       },
       {
         type: 'code',
-        title: 'Shallow vs deep copy bug with a mutable List',
+        title: 'Identity hash, safe copy factory, and array clone()',
         language: 'java',
         code: `import java.util.ArrayList;
 import java.util.List;
@@ -178,53 +143,19 @@ class Customer {
         this.addresses = new ArrayList<>(addresses);
     }
 
-    // Shallow bug: copying this.addresses reference shares the SAME list!
-    // Deep copy: create a fresh ArrayList so mutations stay isolated
+    // Safe copy factory (replaces Cloneable!)
     public static Customer copyOf(Customer source) {
-        // Because Address is immutable, copying the list container gives full isolation!
         return new Customer(source.name, new ArrayList<>(source.addresses));
     }
-}`,
-      },
+}
 
-      { type: 'heading', id: 'cloneable-pitfalls', text: 'Why `Cloneable` & `Object.clone()` are widely avoided' },
-      {
-        type: 'list',
-        items: [
-          '`Cloneable` is a quirky marker interface with **no `clone()` method** — it flips the behavior of `Object.clone()` via JVM magic.',
-          '`Object.clone()` skips constructors completely, can break `final` fields on deep copies, and throws the annoying checked `CloneNotSupportedException`.',
-          'Prefer **copy constructors** (`new Customer(other)`) or **static factory copy methods** (`Customer.copyOf(other)`, `List.copyOf(list)`).',
-        ],
-      },
-      {
-        type: 'code',
-        title: 'Array cloning, System.identityHashCode, and safe legacy Cloneable',
-        language: 'java',
-        code: `// 1. Identity vs logical hashCode
-String a = new String("java");
-String b = new String("java");
-System.out.println(a.hashCode() == b.hashCode());                   // true  (same chars)
-System.out.println(System.identityHashCode(a) == System.identityHashCode(b)); // false (different objects!)
-
-// 2. Cloning arrays: 1D primitive array clone() IS independent
-int[] nums = {1, 2, 3};
-int[] numsCopy = nums.clone();
-numsCopy[0] = 99;               // nums[0] stays 1!
-
-// 3. When a legacy API forces Cloneable, use covariant public return:
-class Token implements Cloneable {
-    final String value;
-    Token(String value) { this.value = value; }
-
-    @Override
-    public Token clone() {
-        try {
-            return (Token) super.clone(); // shallow copy is safe for immutable String!
-        } catch (CloneNotSupportedException e) {
-            throw new AssertionError("Impossible since Cloneable is implemented", e);
-        }
-    }
-}`,
+// Identity vs logical hashCode
+// String a = new String("java"), b = new String("java");
+// a.hashCode() == b.hashCode()                                   -> true
+// System.identityHashCode(a) == System.identityHashCode(b)       -> false
+//
+// 1D primitive array clone() IS independent:
+// int[] copy = nums.clone(); copy[0] = 99; // original unchanged!`,
       },
       {
         type: 'callout',
@@ -233,28 +164,32 @@ class Token implements Cloneable {
         body: 'That is why modern Java leans on `String`, `LocalDate`, `BigDecimal`, `List.of(...)`, and immutable `record` types: sharing an immutable reference is 100% safe and costs zero extra memory.',
       },
 
-      { type: 'heading', id: 'qa-ch24', text: 'Self-check questions' },
+      { type: 'heading', id: 'qa-ch23', text: 'Self-check questions' },
       {
         type: 'qa',
         items: [
           {
-            question: 'Does `Object.clone()` perform a shallow copy or a deep copy by default?',
-            answer: 'A **shallow copy** (field-by-field bit copy). Any mutable array or object field remains shared unless you manually copy it inside your overridden `clone()`.',
+            question: 'If `a.hashCode() == b.hashCode()`, must `a.equals(b)` be `true`?',
+            answer: 'No! Different objects can share the same 32-bit hash code (a hash collision). Only the reverse is mandatory: `a.equals(b)` implies `a.hashCode() == b.hashCode()`.',
           },
           {
-            question: 'Why is `new Customer(other)` safer than implementing `Cloneable`?',
-            answer: 'Copy constructors run normal constructor validation, work cleanly with `final` fields, require no casts or checked exceptions, and can even accept an interface type like `new ArrayList<>(otherCollection)`.',
+            question: 'What happens if you override `equals()` with parameter `equals(ProductCode other)` instead of `equals(Object other)`?',
+            answer: 'It **overloads** instead of overriding! `HashSet`, `HashMap`, and `List.contains()` call `equals(Object)`, so your method is completely ignored.',
+          },
+          {
+            question: 'Does `Object.clone()` perform a shallow copy or a deep copy by default, and why is a copy constructor safer?',
+            answer: 'A **shallow copy** (field-by-field bit copy), leaving mutable nested objects shared. Copy constructors run validation, work cleanly with `final` fields, need no casts or checked `CloneNotSupportedException`, and can accept interface types.',
           },
         ],
       },
 
-      { type: 'heading', id: 'revision-ch24', text: 'Quick revision summary' },
+      { type: 'heading', id: 'revision-ch23', text: 'Quick revision summary' },
       {
         type: 'list',
         items: [
-          'Shallow copy duplicates top-level references; deep copy recursively isolates mutable nested state.',
-          'Avoid `Cloneable` in new code — use copy constructors or static `copyOf(...)` factory methods.',
-          'Immutable objects eliminate copying overhead altogether.',
+          'Always override `hashCode()` together with `equals(Object)`, using the exact same immutable fields.',
+          'Always use `@Override` to guarantee you are not accidentally overloading `equals()`.',
+          'Avoid `Cloneable` in new code — use copy constructors, `copyOf(...)` factories, or immutable `record` types.',
         ],
       },
     ],

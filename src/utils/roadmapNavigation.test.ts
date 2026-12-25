@@ -10,11 +10,11 @@ import {
   searchRoadmap,
 } from './roadmapNavigation';
 
-test('Java roadmap contains 15 complete chapters and 159 sequential focused sub-chapters', () => {
+test('Java roadmap contains 15 complete chapters and 141 sequential focused sub-chapters', () => {
   assert.equal(JAVA_ROADMAP.length, 15);
   const stats = getRoadmapStats(JAVA_ROADMAP);
-  assert.equal(stats.chapterCount, 159);
-  assert.ok(stats.subtopicCount > 600);
+  assert.equal(stats.chapterCount, 141);
+  assert.ok(stats.subtopicCount > 550);
 
   let expected = 1;
   const seenIds = new Set<string>();
@@ -57,7 +57,7 @@ test('searchRoadmap finds newly added Java topics and attaches matched subtopic 
   assert.equal(ffmHits.some((h) => h.chapter.id === 'ch-127-ffm-api'), true);
 
   const classFileHits = searchRoadmap(JAVA_ROADMAP, 'Class-File API');
-  assert.equal(classFileHits.some((h) => h.chapter.id === 'ch-126-classfile-api'), true);
+  assert.equal(classFileHits.some((h) => h.chapter.id === 'ch-124-dynamic-proxies'), true);
 
   const compactHeaderHits = searchRoadmap(JAVA_ROADMAP, 'Compact Object Headers');
   assert.equal(compactHeaderHits.some((h) => h.chapter.id === 'ch-111-object-headers'), true);
