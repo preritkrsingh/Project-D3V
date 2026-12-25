@@ -14,7 +14,7 @@ test('all 7 Chapter 5 Error Handling & Diagnostics sub-chapters have complete le
   assert.equal(part5.chapters.length, 7);
 
   assert.equal(Object.keys(CHAPTER5_LESSONS).length, 7);
-  assert.equal(Object.keys(CHAPTER_LESSONS).length, 53);
+  assert.equal(Object.keys(CHAPTER_LESSONS).length, 120);
 
   const diagramVariants = new Set<string>();
   const asciiPattern = /[┌┐└┘├┤│▼▲]|──▶|────/;

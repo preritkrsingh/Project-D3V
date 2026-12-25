@@ -14,7 +14,7 @@ test('all 11 Chapter 4 Core APIs & Strings sub-chapters have complete lessons, z
   assert.equal(part4.chapters.length, 11);
 
   assert.equal(Object.keys(CHAPTER4_LESSONS).length, 11);
-  assert.equal(Object.keys(CHAPTER_LESSONS).length, 53);
+  assert.equal(Object.keys(CHAPTER_LESSONS).length, 120);
 
   const diagramVariants = new Set<string>();
   const asciiPattern = /[┌┐└┘├┤│▼▲]|──▶|────/;

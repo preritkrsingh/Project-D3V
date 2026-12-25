@@ -3,13 +3,13 @@ import assert from 'node:assert/strict';
 import { JAVA_ROADMAP } from './javaRoadmap';
 import { CHAPTER2_LESSONS, CHAPTER_IDS_WITH_LESSONS, CHAPTER_LESSONS, getLessonByChapterId } from './chapter1Lessons';
 
-test('all 13 Chapter 2 OOP sub-chapters have complete lessons, zero ASCII diagrams, and all 4 OOP visual diagrams', () => {
+test('all 12 Chapter 2 OOP sub-chapters have complete lessons, zero ASCII diagrams, and all 5 OOP visual diagrams', () => {
   const part2 = JAVA_ROADMAP[1];
   assert.equal(part2.id, 'part-2-oop');
-  assert.equal(part2.chapters.length, 13);
+  assert.equal(part2.chapters.length, 12);
 
-  assert.equal(Object.keys(CHAPTER2_LESSONS).length, 13);
-  assert.equal(Object.keys(CHAPTER_LESSONS).length, 53);
+  assert.equal(Object.keys(CHAPTER2_LESSONS).length, 12);
+  assert.equal(Object.keys(CHAPTER_LESSONS).length, 120);
 
   const diagramVariants = new Set<string>();
   const asciiPattern = /[┌┐└┘├┤│▼▲]|──▶|────/;
