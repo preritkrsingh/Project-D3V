@@ -27,12 +27,11 @@ function renderCodeSegments(
       return (
         <code
           key={`${keyPrefix}-c-${idx}`}
-          className="font-mono-tabular text-[0.87em] px-1.5 py-0.5 border"
+          className="font-mono-tabular text-[0.86em] px-[0.35em] py-[0.08em] rounded-[4px] break-words"
           style={{
-            backgroundColor: 'var(--bg-code)',
-            borderColor: 'var(--border-subtle)',
+            backgroundColor: 'color-mix(in srgb, var(--bg-code) 72%, transparent)',
             color: 'var(--code-inline)',
-            borderRadius: 'calc(var(--radius-control) * 0.6)',
+            fontWeight: 450,
           }}
         >
           {part.slice(1, -1)}

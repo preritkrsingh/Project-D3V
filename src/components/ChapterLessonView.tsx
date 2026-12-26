@@ -29,7 +29,7 @@ interface ChapterLessonViewProps {
 const CALLOUT_LABELS: Record<'note' | 'gotcha' | 'modern' | 'tip', string> = {
   note: 'Note',
   gotcha: 'Common pitfall',
-  modern: 'Modern Java',
+  modern: 'Modern practice',
   tip: 'Good practice',
 };
 
@@ -276,7 +276,7 @@ export function ChapterLessonView({
       </header>
 
       {/* Structured Lesson Body */}
-      <div className={`mt-8 space-y-5 leading-[1.72] text-[var(--text-secondary)] ${bodySize}`}>
+      <div className={`mt-8 space-y-5 leading-[1.82] text-[var(--text-secondary)] ${bodySize}`}>
         {lesson.blocks.map((block, index) => {
           switch (block.type) {
             case 'heading':
