@@ -11,7 +11,7 @@ export const LESSONS_42_43: Record<string, ChapterLesson> = {
       { type: 'heading', id: 'why-java-time', text: 'Why java.time replaced Date & Calendar' },
       {
         type: 'paragraph',
-        text: 'Legacy `java.util.Date` and `Calendar` were notoriously broken: **mutable** (thread-unsafe), confusing **0-indexed months** (`January = 0`!), years offset from **1900** (`new Date(126, 0, 1)` means `2026-01-01`), and `Date` misleadingly printed in the JVM default time zone even though it only held epoch milliseconds. Every core date/time value class in **`java.time`** (`LocalDate`, `Instant`, `Duration`, `Period`, `ZonedDateTime`, etc.) is **immutable, `final`, and thread-safe**, uses **1-indexed ISO-8601 months** (`1 = January`), and cleanly separates *machine time* from *human calendar time*. (Note: `Clock` and `ZoneId` are `abstract`, and `DateTimeFormatterBuilder` is mutable.)',
+        text: '**Simple rule:** Always use **`java.time`** (Java 8+) instead of old `Date` and `Calendar`. Every `java.time` value is **immutable and thread-safe**, months start at **`1` = January** (not `0`!), and each type does one clear job (`LocalDate` = date only, `Instant` = UTC timestamp).',
       },
       {
         type: 'diagram',
@@ -178,6 +178,20 @@ public class AdjustersAndSpecialized {
         body: 'In `java.time`, `isBefore()` and `isAfter()` are strict (`<` and `>`). For inclusive range checks, write `!date.isBefore(start) && !date.isAfter(end)`. Also note `MonthDay.of(2, 29).atYear(2026)` clamps to `2026-02-28` instead of throwing.',
       },
       {
+        type: 'subheading',
+        text: 'Most-used `java.time` methods cheat sheet (local & `Instant`)',
+      },
+      {
+        type: 'table',
+        headers: ['Type', 'Most-used methods', 'Backend usage'],
+        rows: [
+          ['`Instant`', '`now()`, `ofEpochMilli`, `toEpochMilli`, `getEpochSecond`, `truncatedTo`, `plus`/`minus`, `isBefore`/`isAfter`', 'DB `TIMESTAMPTZ` audit columns (`created_at`, `expires_at`)'],
+          ['`LocalDate`', '`now()`, `of`, `parse`, `plusDays`/`Months`/`Years`, `with`, `getDayOfWeek`, `isLeapYear`, `datesUntil` (J9+)', 'Birthdays, invoices, billing cycles, holidays'],
+          ['`Duration`', '`ofSeconds`/`Millis`/`Minutes`, `parse`, `between`, `toMillis`, `toSeconds` (J9+), `isNegative`/`isZero`, `abs`', 'HTTP timeouts, TTLs, token lifetimes, retry delays'],
+          ['`Period`', '`ofDays`/`Months`/`Years`, `between`, `parse`, `normalized`, `plus`/`minus`', 'Subscription intervals & calendar renewals'],
+        ],
+      },
+      {
         type: 'qa',
         title: 'Self-check: java.time local & Instant types',
         items: [
@@ -222,7 +236,7 @@ public class AdjustersAndSpecialized {
       { type: 'heading', id: 'zoned-vs-offset', text: 'ZonedDateTime vs OffsetDateTime vs Instant' },
       {
         type: 'paragraph',
-        text: 'Understanding the three timezone-bearing concepts prevents 90% of global scheduling bugs: **`Instant`** is a pure UTC point on the timeline; **`OffsetDateTime`** attaches a *fixed numerical offset* (`+05:30`, `-04:00`) with zero DST rules; **`ZonedDateTime`** attaches a full IANA **`ZoneId`** (`Asia/Kolkata`, `America/New_York`, `Europe/Berlin`) containing historical and future DST transition rules (`tzdb`).',
+        text: '**Easy way to remember the 3 time types:** **`Instant`** = exact global timestamp in UTC (great for databases). **`OffsetDateTime`** = date + fixed offset like `+05:30`. **`ZonedDateTime`** = date + city time zone like `Asia/Kolkata` (handles Daylight Saving Time automatically!).',
       },
       {
         type: 'table',
@@ -290,7 +304,7 @@ public class DstGapAndOverlap {
       { type: 'heading', id: 'datetime-formatter', text: 'DateTimeFormatter thread safety & pattern pitfalls' },
       {
         type: 'paragraph',
-        text: 'Legacy `SimpleDateFormat` was **not thread-safe** — sharing one in a `static final` field silently corrupted dates under concurrent load. **`DateTimeFormatter` IS completely immutable and thread-safe**, so always hoist custom formatters to `static final` (and reuse built-in ISO constants like `ISO_INSTANT` or `ISO_OFFSET_DATE_TIME`). For complex parsing (case-insensitive text, optional `[...]` sections, or `parseDefaulting(HOUR_OF_DAY, 0)` to parse `"2026-06-15"` straight into a `LocalDateTime`), use `DateTimeFormatterBuilder` (mutable — build once, then share the resulting `DateTimeFormatter`).',
+        text: 'Unlike old `SimpleDateFormat` (which broke when shared across threads), **`DateTimeFormatter` is thread-safe** — create it once as `static final` and reuse it everywhere!',
       },
       {
         type: 'table',
@@ -381,6 +395,21 @@ public class TestableClockService {
         variant: 'note',
         title: 'UTC vs GMT & keeping tzdb up to date',
         body: '**UTC** is the modern atomic time standard (zero offset, no DST); **GMT** is a historical astronomical time zone that shares `+00:00` in winter but has no sub-second atomic definition (prefer `ZoneOffset.UTC` / `ZoneId.of("UTC")` in code — note `Europe/London` switches to `BST +01:00` in summer!). Because countries periodically change DST laws with little notice, keep your JDK updated (or run **tzupdater**) and inspect installed rules via `ZoneRulesProvider.getVersions("America/New_York")`.',
+      },
+      {
+        type: 'subheading',
+        text: 'Most-used timezone & formatter methods',
+      },
+      {
+        type: 'table',
+        headers: ['Method', 'What it does', 'Backend rule'],
+        rows: [
+          ['`instant.atZone(zone)` / `atOffset(offset)`', 'Attaches `ZoneId` or fixed `ZoneOffset`', 'Convert UTC DB timestamps to user’s TZ only at API/UI edge'],
+          ['`zdt.withZoneSameInstant(z)` / `toInstant()`', 'Same moment in another zone / back to UTC', 'Cross-region calendar displays & DB persistence'],
+          ['`zdt.isEqual(other)`', 'Compares underlying instant (ignores zone)', 'Preferred over `equals()` when checking same moment'],
+          ['`DateTimeFormatter.ofPattern(p, locale)`', 'Builds thread-safe formatter (`static final`!)', 'Always chain `.withZone(...)` for `Instant` & `Locale.ROOT` for wire formats'],
+          ['`fmt.format(t)` / `LocalDate.parse(s, fmt)`', 'Formats/parses ISO or custom date strings', 'Use `ISO_INSTANT` / `ISO_OFFSET_DATE_TIME` in REST JSON'],
+        ],
       },
       {
         type: 'qa',

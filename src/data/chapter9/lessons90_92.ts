@@ -11,7 +11,7 @@ export const LESSONS_90_92: Record<string, ChapterLesson> = {
       { type: 'heading', id: 'security-overview', text: 'Why native Java serialization is risky' },
       {
         type: 'paragraph',
-        text: 'Implementing **`java.io.Serializable`** (a marker interface) lets `ObjectOutputStream` / `ObjectInputStream` turn object graphs into bytes and back. The danger: **`ObjectInputStream.readObject()`** instantiates arbitrary classes and executes their `readObject()`/`readResolve()` hooks **before your cast runs**! Attackers chain innocent JDK/library classes (**gadget chains**) to trigger Remote Code Execution (RCE) on untrusted bytes.',
+        text: '**Simple warning:** Old Java serialization turns objects into raw bytes and back — **never use it on untrusted data**, because attackers can craft bytes that run code on your server! Use **JSON** (Jackson) or **Protobuf** instead.',
       },
       {
         type: 'diagram',
@@ -90,6 +90,12 @@ public class SafeSerializationDemo {
         body: '**Java 17 (JEP 415)** introduced JVM-wide context-specific `ObjectInputFilter.Config.setSerialFilterFactory(...)` to defend legacy apps globally. For **all new systems**, replace Java native serialization with schema-based, data-only formats: **JSON** (Jackson/Gson), **Protobuf**, **Avro**, or **MessagePack**.',
       },
       {
+        type: 'callout',
+        variant: 'gotcha',
+        title: 'Backend rule: never use Java serialization in Redis, Kafka, or HTTP sessions',
+        body: 'Default Java serialization breaks rolling deploys (`InvalidClassException` on minor field edits), bloats payloads, ties caches to Java-only clients, and opens gadget-chain RCE risk. Use **JSON**, **Protobuf**, or **Avro** with explicit schema evolution.',
+      },
+      {
         type: 'qa',
         title: 'Self-check: Serialization & deserialization security',
         items: [
@@ -133,7 +139,7 @@ public class SafeSerializationDemo {
       { type: 'heading', id: 'data-binding-vs-streaming', text: 'Data binding (ObjectMapper) vs streaming (JsonParser)' },
       {
         type: 'paragraph',
-        text: 'Most apps use **data binding** (Jackson `ObjectMapper` — native `record` support since **2.12** — or Gson) to map JSON directly onto Java `record`s/DTOs. For dynamic or partial JSON without defining a DTO, use Jackson’s **tree model** (`readTree()` → `JsonNode`). When processing **multi-hundred-MB JSON arrays**, both binding and tree models blow up heap memory — switch to **streaming token parsing** (`JsonParser` in Jackson, `JsonReader` in Gson) to read one token (`START_OBJECT`, `FIELD_NAME`, `VALUE_STRING`) at a time in constant memory!',
+        text: '**Simple rule:** Use Jackson **`ObjectMapper`** to convert JSON ↔ Java `record`s/DTOs (create **one** shared instance and reuse it!). For *huge* multi-hundred-MB JSON files, stream token-by-token with **`JsonParser`** so you don’t run out of memory.',
       },
       { type: 'heading', id: 'format-comparison', text: 'Comparing JSON, CSV, XML (StAX), Properties & YAML' },
       {
@@ -196,6 +202,21 @@ public class JdkFormatsDemo {
         variant: 'tip',
         title: '4 production rules for Jackson ObjectMapper',
         body: '1. **Dates:** Register `JavaTimeModule` and disable `WRITE_DATES_AS_TIMESTAMPS` so `Instant`/`LocalDate` serialize as ISO-8601 strings (not numeric arrays). 2. **Unknown fields:** Decide intentionally whether to ignore unknown fields (`FAIL_ON_UNKNOWN_PROPERTIES = false` or `@JsonIgnoreProperties(ignoreUnknown = true)` for forward-compatible clients). 3. **Polymorphism:** Never call `enableDefaultTyping()` on untrusted JSON (RCE risk!) — use explicit **`@JsonTypeInfo` + `@JsonSubTypes`** allowlists! 4. **Reuse:** Share a single configured `ObjectMapper` instance (thread-safe after configuration).',
+      },
+      {
+        type: 'subheading',
+        text: 'Most-used Jackson `ObjectMapper` methods',
+      },
+      {
+        type: 'table',
+        headers: ['Method', 'What it does', 'Backend usage'],
+        rows: [
+          ['`readValue(json, OrderDto.class)`', 'Deserializes JSON → POJO / `record`', 'REST requests, Kafka consumers, Redis reads'],
+          ['`readValue(json, new TypeReference<>() {})`', 'Deserializes generic `List<T>` / `Map<K, V>`', 'Preserves erased generic element types'],
+          ['`writeValueAsString(obj)` / `writeValueAsBytes(obj)`', 'Serializes object → JSON `String` / UTF-8 `byte[]`', 'HTTP responses, event publishing, cache writes'],
+          ['`readTree(json)` → `JsonNode`', 'Dynamic tree inspection (`.path("a").asText()`)', 'Webhooks & partial/variable schemas'],
+          ['`convertValue(obj, Target.class)`', 'Converts `Map`/DTO ↔ typed DTO via Jackson', 'Patching/mapping untyped payloads cleanly'],
+        ],
       },
       {
         type: 'qa',

@@ -33,7 +33,7 @@ export const LESSONS_13_14: Record<string, ChapterLesson> = {
       { type: 'heading', id: 'blueprints-vs-instances', text: 'Class blueprints vs object instances' },
       {
         type: 'paragraph',
-        text: 'A **class** is a blueprint describing two things: **state** (fields/attributes) and **behavior** (methods). An **object** (instance) is a concrete chunk of memory allocated on the **Heap** with `new`, holding its own independent copy of every non-static field.',
+        text: '**Definition:** A **class** is a **blueprint** (like house plans). An **object** is a real house built from that blueprint with `new` — each house has its own rooms (fields) and actions (methods).',
       },
       {
         type: 'code',
@@ -93,7 +93,7 @@ export const LESSONS_13_14: Record<string, ChapterLesson> = {
       { type: 'heading', id: 'references-and-aliasing', text: 'Stack references, Heap objects & aliasing' },
       {
         type: 'paragraph',
-        text: 'Assigning `Account b = a;` does **not** duplicate the object. It copies the **reference address** stored in `a` into `b`, so both variables point to the exact same Heap object — a situation called **aliasing**. Mutating through `b` immediately becomes visible through `a`.',
+        text: '**Definition:** Writing `Account b = a;` does **not** copy the object. Both variables become **two remote controls pointing at the same TV** (**aliasing**) — changing it with `b` changes what `a` sees too!',
       },
       {
         type: 'diagram',
@@ -184,6 +184,21 @@ System.out.println(initial); // 25000
 // padded to an 8-byte alignment boundary. Each reference field is 4 bytes (<= 32 GB heap).`,
       },
 
+      {
+        type: 'subheading',
+        text: 'Backend usage: the 4 class archetypes in real services',
+      },
+      {
+        type: 'table',
+        headers: ['Archetype', 'Mutability', 'Typical example & purpose'],
+        rows: [
+          ['**DTO / Request / Response**', 'Immutable (`record`)', 'API JSON payloads (`CreateOrderRequest`, `UserResponse`)'],
+          ['**Value Object**', 'Immutable (`final` / `record`)', 'Domain concepts compared by value (`Money`, `Email`, `DateRange`)'],
+          ['**Entity**', 'Mutable (DB-managed)', 'Persistent rows with identity (`Order`, `User` — JPA `@Entity`)'],
+          ['**Service / Repository**', 'Stateless singleton (`private final` deps)', 'Business logic & DB access (`OrderService`, `UserRepo`)'],
+        ],
+      },
+
       { type: 'heading', id: 'qa-ch13', text: 'Self-check questions' },
       {
         type: 'qa',
@@ -226,7 +241,7 @@ System.out.println(initial); // 25000
       { type: 'heading', id: 'constructor-rules', text: 'What constructors are & the default constructor rule' },
       {
         type: 'paragraph',
-        text: 'A **constructor** initializes a freshly allocated object immediately after the JVM reserves and zero-fills its Heap memory. It has the **exact same name** as the class, **no return type** (not even `void`!), and is invoked exclusively via `new` (or `this()`/`super()` delegation).',
+        text: '**Definition:** A **constructor** is the **setup method** that runs automatically when you call `new`. It gives a brand-new object valid starting values, shares the **exact class name**, and has **no return type** (not even `void`).',
       },
       {
         type: 'callout',
@@ -268,7 +283,7 @@ System.out.println(initial); // 25000
       { type: 'heading', id: 'chaining-this-super', text: 'Constructor overloading & chaining (`this()` vs `super()`)' },
       {
         type: 'paragraph',
-        text: 'Rather than duplicating validation logic across overloaded constructors, route every convenience constructor to **one canonical constructor** using `this(...)`. In classic Java (prior to Java 25), `this(...)` or `super(...)` had to be the very first statement — **Java 25** relaxes this via *Flexible Constructor Bodies* (Lesson 18).',
+        text: '**Simple rule:** Instead of copying validation into every constructor, let helper constructors call **one main constructor** with `this(...)`. One place to check rules, zero duplicate code!',
       },
       {
         type: 'code',
@@ -403,6 +418,29 @@ public class Playlist {
         return kelvin - 273.15;
     }
 }`,
+      },
+
+      {
+        type: 'subheading',
+        text: 'Standard static factory naming conventions (Effective Java / JDK)',
+      },
+      {
+        type: 'table',
+        headers: ['Method name', 'Contract / meaning', 'JDK example'],
+        rows: [
+          ['`from(param)`', 'Type conversion from a single input', '`Date.from(instant)`, `Path.of(...)`'],
+          ['`of(a, b, ...)`', 'Aggregates values into a new instance', '`List.of(1, 2)`, `LocalDate.of(2026, 1, 1)`'],
+          ['`valueOf(x)`', 'Alternative to `from`/`of` (often caches)', '`Integer.valueOf("42")`, `BigDecimal.valueOf(1.5)`'],
+          ['`copyOf(src)`', 'Returns independent immutable copy', '`List.copyOf(items)`, `Map.copyOf(m)`'],
+          ['`getInstance()`', 'Returns shared or cached instance', '`Calendar.getInstance()`, `NumberFormat.getInstance()`'],
+          ['`create()` / `newInstance()`', 'Always allocates a fresh instance', '`Files.createTempFile(...)`, `Array.newInstance(...)`'],
+        ],
+      },
+      {
+        type: 'callout',
+        variant: 'modern',
+        title: 'Backend usage: prefer constructor injection',
+        body: 'In Spring Boot / Quarkus, declare dependencies as **`private final`** fields assigned in the constructor (`public OrderService(OrderRepo repo, PaymentClient client)`). It guarantees non-null dependencies, simplifies unit testing (`new OrderService(fakeRepo, fakeClient)`), and works cleanly without reflection.',
       },
 
       { type: 'heading', id: 'qa-ch14', text: 'Self-check questions' },

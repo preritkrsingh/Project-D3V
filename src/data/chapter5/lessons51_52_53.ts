@@ -122,6 +122,21 @@ public class StackWalkerDemo {
         body: 'Calling `walker.getCallerClass()` directly from `main()` (with zero caller frame below `main`) throws `IllegalCallerException`. Always ensure there is a caller frame above your helper (e.g., `LoggerFactory.getLogger()`).',
       },
       {
+        type: 'subheading',
+        text: 'Most-used `StackWalker` & `StackFrame` methods',
+      },
+      {
+        type: 'table',
+        headers: ['Method', 'What it does', 'Usage'],
+        rows: [
+          ['`StackWalker.getInstance([options])`', 'Creates reusable thread-safe walker', 'Cache as `private static final`'],
+          ['`walker.getCallerClass()`', 'Returns direct caller `Class<?>`', 'Requires `RETAIN_CLASS_REFERENCE`; skips hidden/reflect frames'],
+          ['`walker.walk(stream -> result)`', 'Lazily streams frames in batches', 'Short-circuit with `.limit(n)` / `.findFirst()`'],
+          ['`frame.getClassName()` / `getMethodName()` / `getLineNumber()`', 'Direct metadata without allocating `StackTraceElement`', 'Fast diagnostics & library logging'],
+          ['`frame.getDeclaringClass()` / `toStackTraceElement()`', 'Class ref / legacy element conversion', 'Avoid `DROP_METHOD_INFO` if calling method accessors'],
+        ],
+      },
+      {
         type: 'qa',
         title: 'Self-check: Assertions & StackWalker',
         items: [
@@ -166,7 +181,7 @@ public class StackWalkerDemo {
       { type: 'heading', id: 'facade-vs-backend', text: 'Logging facade (SLF4J 2.x vs 1.7) & backends' },
       {
         type: 'paragraph',
-        text: 'Never call `System.out.println` in server applications (no levels, no structured fields, synchronized global lock, no rolling/retention). Libraries should import **only `org.slf4j:slf4j-api`**, while applications pick **one** backend binding at runtime. **Key version split:** SLF4J **1.7.x** discovered bindings via `StaticLoggerBinder`; SLF4J **2.0+** switched to standard **`java.util.ServiceLoader`** (`SLF4JServiceProvider`) — never mix a 1.7 binding with `slf4j-api 2.x`!',
+        text: '**Simple rule:** In real apps, **never use `System.out.println`**. Code against **SLF4J** (a standard logging interface) and pick **Logback** (Spring Boot default) or **Log4j2** to actually write the logs — that way you can swap backends without changing your code!',
       },
       {
         type: 'table',
@@ -284,6 +299,22 @@ public class Slf4jUsage {
         body: '`CVE-2021-44228` (**Log4Shell**, Log4j `2.0-beta9`–`2.14.1`) executed JNDI lookups like `${jndi:ldap://...}` embedded in logged user input. Follow-up CVEs pushed the safe floor to **`2.17.1`**: `CVE-2021-45046` (CVSS 9.0, RCE via ThreadContext/MDC patterns in `2.15.0`, fixed `2.16.0`), `CVE-2021-45105` (DoS self-referential lookups, fixed `2.17.0`), and `CVE-2021-44832` (JDBC Appender JNDI if config is attacker-modifiable, fixed **`2.17.1`** / `2.12.4` / `2.3.2`). Stay on maintained **`2.25.x` LTS / `2.26.x`**. Also watch **CRLF log forging**: raw `\\r\\n` in user input injects fake lines into plain-text logs — JSON structured logging escapes newlines automatically!',
       },
       {
+        type: 'subheading',
+        text: 'Most-used SLF4J `Logger` & `MDC` methods',
+      },
+      {
+        type: 'table',
+        headers: ['Method', 'What it does', 'Backend idiom'],
+        rows: [
+          ['`log.trace` / `debug` / `info` / `warn` / `error(msg, args...)`', 'Parameterized `{}` logging', 'Trailing `Throwable` with no `{}` prints stack trace'],
+          ['`log.isDebugEnabled()` / `log.atDebug()`', 'Guards expensive formatting', 'Use fluent `.addArgument(() -> ...)` in SLF4J 2.x'],
+          ['`log.atInfo().addKeyValue(k, v).setCause(ex).log(msg)`', 'Structured key-value log event (SLF4J 2.x)', 'Machine-queryable JSON fields in prod'],
+          ['`MDC.put(k, v)` / `get(k)` / `remove(k)` / `clear()`', 'Per-thread diagnostic map', 'Clear in `finally` to prevent pool leaks'],
+          ['`MDC.putCloseable(k, v)`', 'Auto-removing `try-with-resources` scope', 'Does NOT restore overwritten prior value!'],
+          ['`MDC.getCopyOfContextMap()` / `setContextMap(m)`', 'Snapshot & restore across threads', 'Wrap `Runnable`/`Callable` sent to executors'],
+        ],
+      },
+      {
         type: 'qa',
         title: 'Self-check: SLF4J, Logback & Log4j2',
         items: [
@@ -339,7 +370,7 @@ public class Slf4jUsage {
       { type: 'heading', id: 'mdc-correlation', text: 'MDC correlation IDs, overwrite trap & Virtual Threads / ScopedValue' },
       {
         type: 'paragraph',
-        text: '**MDC (Mapped Diagnostic Context)** stores per-thread key-value pairs inside a `ThreadLocal` map so downstream logs inherit `traceId` / `requestId` automatically. **Two classic MDC bugs:** (1) Web servers reuse worker threads, so forgetting cleanup leaks User A’s `traceId` and `userId` onto User B’s request! (2) **`MDC.putCloseable(k, v)` unconditionally calls `MDC.remove(k)` on close — it does NOT restore a previously set value!** If an outer filter already set `"traceId"`, save and restore the prior value manually (like `wrapWithMdc` below).',
+        text: '**Definition:** **MDC** attaches a request ID (`traceId`) to the current thread so *every* log line during that request shares the same ID automatically — like writing a **ticket number** on every note about one customer’s order! **Always clear MDC in `finally`** so the next request on the same thread doesn’t inherit the wrong ID.',
       },
       {
         type: 'code',
@@ -419,6 +450,12 @@ public class MdcFilterAndPropagation {
           '**Constant templates & low-cardinality labels**: Log constant message templates (`"Payment declined"`) with typed structured fields (`reason`, `provider`). Put high-cardinality values (`traceId`, `requestId`, `userId`) strictly in **JSON event fields / structured metadata**, *never* as Loki/Prometheus stream/metric labels (causes index explosions!).',
           '**Log volume & sampling**: Log `INFO` for state transitions/boundaries (not every item in a 1M-row loop!), keep `DEBUG` off by default, and rate-limit noisy retry storms.',
         ],
+      },
+      {
+        type: 'callout',
+        variant: 'tip',
+        title: 'Backend production request-log template (1 line per HTTP request)',
+        body: 'Emit one structured `INFO` line at request exit containing: **`http.method`**, **`http.route`** (template `/orders/{id}`, not raw ID!), **`http.status`**, **`durationMs`**, **`trace_id` / `span_id`** (propagated via W3C `traceparent` header), and **`tenantId` / `userId`** — never passwords, tokens, cookies, or full bodies.',
       },
       {
         type: 'qa',

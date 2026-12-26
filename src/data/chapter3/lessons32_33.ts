@@ -11,7 +11,7 @@ export const LESSONS_32_33: Record<string, ChapterLesson> = {
       { type: 'heading', id: 'destructuring-basics', text: 'Destructuring records & nested graphs' },
       {
         type: 'paragraph',
-        text: 'A record pattern mirrors the record declaration header: `Point(int x, int y)` checks that the value is a non-null `Point`, invokes its `x()` and `y()` accessors, and binds the results directly. You can nest record patterns arbitrarily deep and use `var` to let the compiler infer component types.',
+        text: '**Definition:** A **record pattern** lets you **unpack a record’s fields right inside `if` or `switch`** — just like opening a package and taking out the items you need in one step!',
       },
       {
         type: 'code',
@@ -127,6 +127,25 @@ public class RecordNullComponentTrap {
         body: 'Java 21 (JEP 440) infers generic type arguments on record patterns automatically — write `case Box(String s)` instead of `case Box<String>(String s)`. Note two common misconceptions: enhanced `for (Point(int x, int y) : pts)` (previewed in Java 20) was **removed** in Java 21, and Java does not yet support array deconstruction patterns (`case int[] {a, b}`). Choose normal OOP interfaces for open plugin points where external teams add subtypes; choose `sealed` + `record` + pattern `switch` when your team owns the data model and adds many operations.',
       },
       {
+        type: 'code',
+        title: 'Backend usage: unpacking event envelopes in message consumers',
+        language: 'java',
+        code: `record Meta(String eventId, String traceId) {}
+sealed interface EventPayload {}
+record OrderCreated(long orderId, long amountCents) implements EventPayload {}
+record OrderCancelled(long orderId, String reason) implements EventPayload {}
+record EventEnvelope(Meta meta, EventPayload payload) {}
+
+static String handle(EventEnvelope env) {
+    return switch (env) {
+        case EventEnvelope(Meta(_, var trace), OrderCreated(var id, var cents))
+            -> "[%s] reserve %d cents for order %d".formatted(trace, cents, id);
+        case EventEnvelope(Meta(_, var trace), OrderCancelled(var id, var why))
+            -> "[%s] release order %d (%s)".formatted(trace, id, why);
+    };
+}`,
+      },
+      {
         type: 'qa',
         title: 'Self-check: Record deconstruction',
         items: [
@@ -209,7 +228,7 @@ public final class Booking {
       { type: 'heading', id: 'view-vs-snapshot', text: 'Unmodifiable view vs truly immutable snapshot' },
       {
         type: 'paragraph',
-        text: 'One of the most common Java misconceptions is confusing `Collections.unmodifiableList(src)` with `List.copyOf(src)`. An unmodifiable **view** only blocks mutations through the wrapper reference — if someone still holds `src`, mutating `src` silently mutates the view underneath!',
+        text: '**Key difference:** `Collections.unmodifiableList(src)` is a **read-only window** — if someone edits `src`, you still see the change! **`List.copyOf(src)`** makes a **separate locked copy**, so nobody can change it behind your back.',
       },
       {
         type: 'table',
@@ -273,6 +292,21 @@ public class ViewVsSnapshotTrap {
         variant: 'tip',
         title: 'Why not copy-on-write withers?',
         body: 'When building an immutable object with many optional fields, use the **Builder pattern** (mutable builder -> immutable product via `.build()`). For small records needing one changed field, write clean wither methods (`order.withStatus(SHIPPED)`).',
+      },
+      {
+        type: 'subheading',
+        text: 'Most-used immutable collection factories (Java 9–10+)',
+      },
+      {
+        type: 'table',
+        headers: ['Factory method', 'Allows `null`?', 'Backend usage'],
+        rows: [
+          ['`List.of(a, b)` / `Set.of(a, b)`', 'No (NPE)', 'Constants, roles, allowlists (`Set.of("ADMIN", "OPS")`)'],
+          ['`Map.of(k1, v1, ...)` (up to 10 pairs)', 'No (NPE)', 'Small static lookup tables / HTTP code maps'],
+          ['`Map.ofEntries(Map.entry(k, v), ...)`', 'No (NPE)', 'Immutable maps with 11+ entries'],
+          ['`List.copyOf(c)` / `Set.copyOf(c)` / `Map.copyOf(m)`', 'No (NPE)', 'Defensive immutable snapshot of caller inputs'],
+          ['`Collections.emptyList()` / `emptyMap()`', 'N/A (empty)', 'Zero-allocation empty return values (same as `List.of()`)'],
+        ],
       },
       {
         type: 'qa',

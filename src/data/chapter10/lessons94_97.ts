@@ -68,6 +68,22 @@ export const LESSONS_94_97: Record<string, ChapterLesson> = {
         body: 'Calling `t.run()` executes synchronously on the **current** thread with no new OS thread! Always call `t.start()`. For **daemon** threads (`setDaemon(true)` before `start()`), the JVM terminates immediately once all non-daemon (user) threads finish — **without executing daemon `finally` blocks**! Never hold open DB/file writes solely inside daemon threads.',
       },
       {
+        type: 'subheading',
+        text: 'Most-used `Thread` methods (Java 8–25)',
+      },
+      {
+        type: 'table',
+        headers: ['Method', 'What it does', 'Usage'],
+        rows: [
+          ['`Thread.ofVirtual().name("vt-").start(r)`', 'Creates & starts virtual thread (Java 21+)', 'Lightweight blocking I/O tasks'],
+          ['`Thread.ofPlatform().daemon().start(r)`', 'Creates named OS thread (Java 21+)', 'Dedicated background workers'],
+          ['`Thread.currentThread()` / `getName()`', 'Active thread ref & name', 'Logging, diagnostics, MDC'],
+          ['`start()` / `join([ms])` / `isAlive()`', 'Starts thread / waits for completion', 'Always `start()`, never `run()`'],
+          ['`Thread.sleep(Duration)` (J19+)', 'Sleeps cleanly with `Duration`', 'Readable retry backoff'],
+          ['`getState()` / `isVirtual()` (J21+)', 'Inspects lifecycle / thread kind', 'Health checks & thread dumps'],
+        ],
+      },
+      {
         type: 'qa',
         title: 'Self-check: Threads, lifecycle & daemons',
         items: [
@@ -160,6 +176,12 @@ export const LESSONS_94_97: Record<string, ChapterLesson> = {
         body: 'Catching `InterruptedException` and doing nothing **destroys** the cancellation signal because the JVM already reset the flag to `false`! Either **(1) propagate** `InterruptedException` to your caller, or **(2) restore** the flag with `Thread.currentThread().interrupt()` and exit promptly.',
       },
       {
+        type: 'callout',
+        variant: 'note',
+        title: 'Backend usage: graceful Kubernetes `SIGTERM` shutdown',
+        body: 'In Kafka consumers, background pollers, and retry workers, always check `!Thread.currentThread().isInterrupted()` in the loop condition and restore the interrupt flag on `InterruptedException` so container shutdowns finish cleanly without hanging until `SIGKILL`.',
+      },
+      {
         type: 'qa',
         title: 'Self-check: Cooperative interruption',
         items: [
@@ -203,12 +225,12 @@ export const LESSONS_94_97: Record<string, ChapterLesson> = {
       { type: 'heading', id: 'race-conditions', text: 'Check-then-act & read-modify-write race conditions' },
       {
         type: 'paragraph',
-        text: 'Even **`count++`** is **NOT atomic**! It is three separate steps: **(1) read** `count`, **(2) add `1`**, **(3) write** back. Two threads reading `5` simultaneously both write `6` — a **lost update**. Similarly, `if (!map.containsKey(k)) map.put(k, v)` is a **check-then-act** race where two threads both pass the `if`.',
+        text: '**Simple definition:** **`count++` is NOT one step** — it is **3 steps**: read `count`, add `1`, write it back. If two threads do that at the same time, one update gets lost! That’s a **race condition**.',
       },
       { type: 'heading', id: 'intrinsic-monitors', text: 'Intrinsic monitor locks & reentrancy' },
       {
         type: 'paragraph',
-        text: 'Every Java object has an invisible **intrinsic monitor lock**. `synchronized` ensures **mutual exclusion** (one thread at a time) AND **visibility** (unlocking *happens-before* the next lock on the same monitor). Intrinsic locks are **reentrant**: a thread holding `obj`’s lock can enter another `synchronized (obj)` block without deadlocking itself (the JVM tracks a hold count!).',
+        text: '**Simple analogy:** **`synchronized`** is a **bathroom door lock** — only one thread enters at a time, and when it leaves, the next thread sees everything updated inside.',
       },
       { type: 'heading', id: 'wait-notify-demo', text: 'Guarded wait() / notifyAll() protocol' },
       {
@@ -257,6 +279,12 @@ export const LESSONS_94_97: Record<string, ChapterLesson> = {
         body: 'An instance `synchronized` method locks **`this`**; a `static synchronized` method locks **`MyClass.class`**. Never lock on `"LOCK"` (interned globally across the JVM!), `Integer` (cached `-128..127`!), or a reassigned field! Always use a **`private final Object lock = new Object();`** so external code cannot accidentally acquire your lock and cause deadlocks.',
       },
       {
+        type: 'callout',
+        variant: 'note',
+        title: 'Backend rule: JVM locks only protect ONE server pod!',
+        body: 'In horizontally scaled microservices (multiple pods/containers), `synchronized` only serializes threads inside **one single JVM**! For shared inventory, payments, or rate limits across replicas, use **DB row locks / optimistic locking (`@Version`)** or **distributed locks (Redis)**. Always prefer `java.util.concurrent` over raw `wait()`/`notify()`.',
+      },
+      {
         type: 'qa',
         title: 'Self-check: Race conditions & synchronized',
         items: [
@@ -300,7 +328,7 @@ export const LESSONS_94_97: Record<string, ChapterLesson> = {
       { type: 'heading', id: 'happens-before', text: 'The happens-before partial order' },
       {
         type: 'paragraph',
-        text: 'The **Java Memory Model (JMM)** guarantees that if action **A happens-before B**, then **A’s memory writes are guaranteed visible to B** (and ordered before B). Core rules: **(1) program order** within a single thread, **(2) monitor unlock → subsequent lock** on the same monitor, **(3) `volatile` write → subsequent read** of that variable, **(4) `Thread.start()` → first action** in the new thread, **(5) last action in thread → `join()` returning**, and **(6) transitivity** (A hb B and B hb C ⇒ A hb C).',
+        text: '**Simple rule:** **Happens-before** is Java’s guarantee of *who sees whose changes*. Think of `volatile` as writing on a **shared whiteboard** instead of your private notepad — everyone immediately sees the latest update (great for stop flags, **not** enough for `count++`!).',
       },
       {
         type: 'diagram',
@@ -350,6 +378,12 @@ export const LESSONS_94_97: Record<string, ChapterLesson> = {
         variant: 'gotcha',
         title: 'volatile fixes visibility & reordering — NOT compound atomicity!',
         body: 'Declaring `volatile int count` guarantees every thread sees the latest write, **but `count++` is still read-modify-write** and loses updates under contention! Use **`AtomicInteger`** or **`LongAdder`** for lock-free atomic counters, and **`synchronized`**/`ReentrantLock` for multi-field invariants. Also know **Double-Checked Locking (DCL)** requires **`volatile`** on the singleton field to prevent observing a partially constructed object!',
+      },
+      {
+        type: 'callout',
+        variant: 'tip',
+        title: 'Backend usage: hot immutable config swap via `volatile`',
+        body: 'One super clean pattern: hold an immutable `record AppConfig(...)` in a **`private volatile AppConfig current;`** field. A background refresher builds a brand-new `AppConfig` and swaps `this.current = next;` atomically — every request thread reads a consistent snapshot with **zero locks**!',
       },
       {
         type: 'qa',

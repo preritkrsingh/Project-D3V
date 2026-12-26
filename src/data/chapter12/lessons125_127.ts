@@ -11,7 +11,7 @@ export const LESSONS_125_127: Record<string, ChapterLesson> = {
       { type: 'heading', id: 'methodhandles-basics', text: 'MethodHandles.Lookup, MethodType & invokeExact' },
       {
         type: 'paragraph',
-        text: 'A **`MethodHandle`** is a **typed, directly executable reference** to a method, constructor, or field. Access checks happen **once at lookup time** (via `MethodHandles.lookup()`), NOT on every call! When stored in a **`static final` field**, HotSpot C2 treats `MethodHandle` invocation almost identically to a direct bytecode call (full inlining!).',
+        text: 'If normal Reflection is like looking up a phone number every single time you call someone, a **`MethodHandle`** is like saving it to speed dial. Java checks access permission **once** during lookup (`MethodHandles.lookup()`), not on every call — and if you save the handle in a `static final` field, the JIT compiler turns it into code nearly as fast as a normal method call.',
       },
       { type: 'heading', id: 'handles-demo', text: 'MethodHandle invokeExact & VarHandle acquire/release demo' },
       {
@@ -68,7 +68,7 @@ public class MethodAndVarHandleDemo {
       { type: 'heading', id: 'callsite-invokedynamic', text: 'CallSite, invokedynamic & privateLookupIn' },
       {
         type: 'paragraph',
-        text: 'An **`invokedynamic`** bytecode instruction executes a **bootstrap method** once on first call, receiving a `MethodHandles.Lookup` and returning a **`CallSite`** (`ConstantCallSite` for fixed targets like lambdas via `LambdaMetafactory` and Java 9+ string concat via `StringConcatFactory`; `MutableCallSite` for dynamically relinkable targets!). For accessing private members in another *open* module without Reflection’s `setAccessible(true)`, use **`MethodHandles.privateLookupIn(Target.class, MethodHandles.lookup())`** (Java 9+).',
+        text: 'Under the hood, Java uses **`invokedynamic`** to link things like lambdas and string concatenation on their very first run — it asks a setup method for a **`CallSite`** (like a phone redirect) and reuses that target afterwards. Need private-member access inside an open module without `setAccessible(true)`? Use `MethodHandles.privateLookupIn(Target.class, MethodHandles.lookup())`.',
       },
       { type: 'heading', id: 'unsafe-replacement', text: 'Why VarHandle + FFM officially replace sun.misc.Unsafe' },
       {
@@ -76,6 +76,12 @@ public class MethodAndVarHandleDemo {
         variant: 'modern',
         title: 'sun.misc.Unsafe memory-access methods are deprecated for removal (JEP 471/498)!',
         body: 'The memory-access methods of `sun.misc.Unsafe` were **deprecated for removal at compile time in Java 23 (JEP 471)** and emit **runtime warnings by default in Java 24 (JEP 498)**! Migrate **on-heap atomic/ordering ops** to **`VarHandle`** and **off-heap memory** to the **FFM API (`MemorySegment`)**.',
+      },
+      {
+        type: 'callout',
+        variant: 'note',
+        title: 'Backend usage: where handles live under the hood',
+        body: 'You rarely write raw `VarHandle` in CRUD controllers — they power **Netty**, **Aeron**, **Jackson**, **JUnit**, and **java.util.concurrent** internals for ultra-fast field reads and lock-free ring buffers without `sun.misc.Unsafe`.',
       },
       {
         type: 'qa',
@@ -121,7 +127,7 @@ public class MethodAndVarHandleDemo {
       { type: 'heading', id: 'arena-lifetimes', text: 'Arena lifetimes & MemorySegment safety' },
       {
         type: 'paragraph',
-        text: 'Legacy **JNI** required compiling platform-specific C glue code, offered zero bounds checks (one bad pointer crashed the whole JVM!), and suffered slow transition overhead. **FFM API (final Java 22, JEP 454)** provides **bounds-checked, lifetime-checked `MemorySegment`s** managed by an **`Arena`** — guaranteeing zero use-after-free crashes!',
+        text: 'Calling C libraries from Java used to require **JNI** — lots of C glue code where one bad pointer could crash the entire JVM. The modern **FFM API** (final in Java 22) lets you talk to native memory and C functions right from pure Java. Think of an **`Arena`** as renting a storage locker off-heap: every **`MemorySegment`** you allocate inside it is bounds-checked, and when the `try (Arena ...)` block closes, Java automatically returns the locker so you cannot leak or crash on freed memory.',
       },
       {
         type: 'diagram',
@@ -196,6 +202,12 @@ public class FfmMemoryAndLinkerDemo {
         variant: 'tip',
         title: 'FFM turns silent C segfaults into clean Java exceptions!',
         body: 'Accessing a `MemorySegment` **after** its `Arena` closes throws **`IllegalStateException`**; accessing a `confined` arena from another thread throws **`WrongThreadException`**; out-of-bounds indexing throws **`IndexOutOfBoundsException`**. Also use **`MemoryLayout.structLayout(...)`** to describe C structs declaratively instead of manual byte offsets!',
+      },
+      {
+        type: 'callout',
+        variant: 'note',
+        title: 'Backend usage: native bindings & zero-code OpenTelemetry tracing',
+        body: 'FFM enables safe, fast bindings to C/Rust libraries (RocksDB, DuckDB, SIMD vector search, compression). And in production microservices, **`java -javaagent:opentelemetry-javaagent.jar -jar app.jar`** instruments HTTP, JDBC, and Kafka traces automatically without touching application code!',
       },
       {
         type: 'qa',

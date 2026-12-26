@@ -57,13 +57,13 @@ export const LESSONS_11_12: Record<string, ChapterLesson> = {
       { type: 'heading', id: 'pass-by-value', text: 'Java is ALWAYS pass-by-value (zero exceptions!)' },
       {
         type: 'paragraph',
-        text: 'This is arguably the most misunderstood concept in Java. **Java passes EVERY argument by value** — meaning the method receives a **fresh copy** of the bits stored in the caller’s variable slot:',
+        text: '**Simple rule:** Java **always copies the argument** when calling a method — never the original variable itself. Think of handing someone a **photocopy of your house address**:',
       },
       {
         type: 'list',
         items: [
-          '**For primitives (`int`, `double`, `boolean`, etc.)**: copies the raw value (e.g., `10`). Modifying the parameter inside the method **never** alters the caller’s variable.',
-          '**For reference types (arrays, `String`, objects)**: copies the **reference (memory address)**, *not* the whole object! So the method **CAN mutate contents inside the shared Heap object** (like `arr[0] = 99`), **CANNOT** re-point the caller’s original variable to a brand-new object (`arr = new int[]{...}` only updates the local copy!).',
+          '**Primitives (`int`, `boolean`)**: they get a copy of the number (`10`). Changing it does **nothing** to your variable.',
+          '**Objects & arrays**: they get a copy of the **address** pointing to the same object. They *can* redecorate inside the house (`arr[0] = 99`), but they *cannot* move your variable to a brand-new house (`arr = new int[]{...}`).',
         ],
       },
       {
@@ -204,6 +204,28 @@ static int sumFrom(int[] arr, int idx) {
         ],
       },
 
+      {
+        type: 'subheading',
+        text: 'Most-used guard methods (`java.util.Objects`) for backend services',
+      },
+      {
+        type: 'table',
+        headers: ['Method', 'What it does', 'Backend usage'],
+        rows: [
+          ['`Objects.requireNonNull(x, msg)`', 'Throws `NullPointerException(msg)` if `null`, else returns `x`', 'Fail-fast constructor/service validation'],
+          ['`Objects.requireNonNullElse(x, fallback)`', 'Returns `x` if non-null, else `fallback` (Java 9+)', 'Default optional config/DTO fields cleanly'],
+          ['`Objects.requireNonNullElseGet(x, supplier)`', 'Lazy fallback (only computes if `null`)', 'Avoid expensive default object creation'],
+          ['`Objects.checkIndex(idx, len)`', 'Validates `0 <= idx < len` (Java 9+)', 'Explicit bounds guard before slice/buffer access'],
+          ['`Objects.checkFromToIndex(from, to, len)`', 'Validates `0 <= from <= to <= len` (Java 9+)', 'Safe pagination/sub-array range checks'],
+        ],
+      },
+      {
+        type: 'callout',
+        variant: 'tip',
+        title: 'Defensive copies for mutable array parameters & getters',
+        body: 'Because Java passes array references by value, storing `this.bytes = input;` lets callers mutate your object’s internal state! Store **`input.clone()`** (or `Arrays.copyOf`) in constructors/getters when guarding invariants or secrets.',
+      },
+
       { type: 'heading', id: 'self-check-ch11', text: 'Self-check questions' },
       {
         type: 'qa',
@@ -248,7 +270,7 @@ static int sumFrom(int[] arr, int idx) {
       { type: 'heading', id: 'packages-and-layout', text: 'Packages, folder layout & reverse-DNS naming' },
       {
         type: 'paragraph',
-        text: 'As soon as a project grows past a couple of classes, **packages** organize classes into namespaces, prevent name collisions (e.g., `java.util.Date` vs `java.sql.Date`), and enforce **package-private** visibility. The golden rule: **your `package` declaration MUST mirror your directory path on disk**.',
+        text: '**Definition:** A **package** is simply a **folder** that groups related classes together and stops two classes with the same name (like `java.util.Date` and `java.sql.Date`) from clashing. Rule: the `package` line must match your folder path.',
       },
       {
         type: 'diagram',
@@ -448,6 +470,29 @@ public static double celsiusToFahrenheit(double celsius) {
           ['`@deprecated reason`', 'Warns callers toward a replacement', '`@deprecated Use newApi() instead`'],
           ['`{@code expr}`', 'Renders inline monospace without HTML escaping', '`Returns {@code null} if absent`'],
         ],
+      },
+
+      {
+        type: 'subheading',
+        text: 'Backend config & timing methods (`System`)',
+      },
+      {
+        type: 'table',
+        headers: ['Method', 'What it does', 'Backend / cloud usage'],
+        rows: [
+          ['`System.getenv("PORT")`', 'Reads OS env var (`null` if unset)', '12-factor config & secrets (`DB_PASSWORD`, `API_KEY`)'],
+          ['`System.getenv()`', 'Unmodifiable `Map<String, String>` of all env vars', 'Diagnostic snapshots (never log secrets!)'],
+          ['`System.getProperty("user.dir")`', 'Current working directory', 'Resolving relative config/data paths'],
+          ['`System.getProperty("java.io.tmpdir")`', 'OS temp folder (`/tmp` on Linux)', 'Staging temporary uploads/exports'],
+          ['`System.nanoTime()`', 'Monotonic high-res clock (arbitrary origin)', 'Measuring **elapsed duration** (`end - start`) safely'],
+          ['`System.currentTimeMillis()`', 'Wall-clock UTC ms since 1970 (can jump via NTP!)', 'Epoch timestamps — prefer `Instant.now()` in modern code'],
+        ],
+      },
+      {
+        type: 'callout',
+        variant: 'note',
+        title: 'Why web backends never use `Scanner(System.in)`',
+        body: '`Scanner` is blocking, regex-heavy, and tied to terminal stdin — web servers read requests over HTTP/JSON controllers and emit logs through SLF4J. Keep `Scanner` / `IO.readln()` for CLI utilities and coding practice.',
       },
 
       { type: 'heading', id: 'self-check-ch12', text: 'Self-check questions' },

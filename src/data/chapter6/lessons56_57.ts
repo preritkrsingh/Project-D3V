@@ -11,7 +11,7 @@ export const LESSONS_56_57: Record<string, ChapterLesson> = {
       { type: 'heading', id: 'arrays-vs-generics', text: 'Covariant arrays vs invariant generics' },
       {
         type: 'paragraph',
-        text: 'Even though `Integer` is a subtype of `Number`, **`List<Integer>` is NOT a subtype of `List<Number>`** — Java generics are **invariant**! By contrast, Java arrays are **covariant**: `Integer[]` IS a `Number[]`. That was a pre-generics compromise (so `java.util.Arrays.sort(Object[])`, introduced in **Java 1.2**, could accept any object array) — and it leaves a runtime hole where storing a `Double` into a `Number[]` pointing at an `Integer[]` compiles cleanly and crashes at runtime with **`ArrayStoreException`**!',
+        text: '**Weird but important rule:** A `String[]` *is* an `Object[]`, **but `List<String>` is NOT a `List<Object>`**! Why? If Java allowed that, you could secretly put an `Integer` inside a `List<String>` and crash later when reading text.',
       },
       {
         type: 'diagram',
@@ -102,6 +102,12 @@ public class UnboundedWildcard {
         ],
       },
       {
+        type: 'callout',
+        variant: 'gotcha',
+        title: 'Backend usage: passing `List<AdminDto>` to `List<UserDto>` & JSON erasure',
+        body: 'In service APIs, accept **`Collection<? extends UserDto>`** (not `List<UserDto>`) whenever you only read elements — otherwise callers holding `List<AdminDto>` fail to compile! And in HTTP clients (`RestClient`, Jackson `ObjectMapper`), deserializing to plain `List.class` gives `List<LinkedHashMap>` at runtime because of erasure — always pass a **`TypeReference` / `ParameterizedTypeReference`**.',
+      },
+      {
         type: 'qa',
         title: 'Self-check: Variance & invariance',
         items: [
@@ -146,7 +152,7 @@ public class UnboundedWildcard {
       { type: 'heading', id: 'pecs-rule', text: 'PECS: Producer Extends, Consumer Super' },
       {
         type: 'paragraph',
-        text: 'Coined by Joshua Bloch in *Effective Java* Item 31 (and called *Get and Put Principle* in Naftalin & Wadler), **PECS** tells you which wildcard to put on a **method parameter** based on how your method uses it: if the parameter **produces** `T` values (you *read* `T`s out of it), use **`? extends T`**. If it **consumes** `T` values (you *write* `T`s into it), use **`? super T`**. If it does **both**, use exact **`T`**!',
+        text: '**Easy memory trick — PECS:** **P**roducer → **`? extends T`** (you only **read** items out). **C**onsumer → **`? super T`** (you only **put** items in). Doing both? Just use exact **`T`**!',
       },
       {
         type: 'diagram',
@@ -245,6 +251,23 @@ public class WildcardCapture {
         variant: 'note',
         title: 'Real JDK PECS showcase: Stream.map vs Collector vs List.addAll',
         body: 'In `java.util.Collection<E>`: `addAll(Collection<? extends E> c)` is a producer (`? extends E`). In `java.util.stream.Stream<T>`: `map(Function<? super T, ? extends R>)` is consumer-in + producer-out. Once you internalize PECS, reading JDK Javadoc signatures becomes effortless!',
+      },
+      {
+        type: 'subheading',
+        text: 'Most-used JDK PECS signatures at a glance',
+      },
+      {
+        type: 'table',
+        headers: ['JDK method signature', 'Producer / Consumer role'],
+        rows: [
+          ['`Collection.addAll(Collection<? extends E> c)`', '`c` produces `E`s to copy in'],
+          ['`Collections.copy(List<? super T> dest, List<? extends T> src)`', '`dest` consumes, `src` produces'],
+          ['`List.sort(Comparator<? super E> c)`', '`c` consumes `E`s (e.g. `Comparator<Object>` sorts `String`s)'],
+          ['`Stream.filter(Predicate<? super T> p)`', '`p` consumes `T`s'],
+          ['`Stream.forEach(Consumer<? super T> action)`', '`action` consumes `T`s'],
+          ['`Stream.map(Function<? super T, ? extends R> mapper)`', 'Consumes `T`, produces `R`'],
+          ['`Optional.flatMap(Function<? super T, ? extends Optional<? extends U>>)`', 'Consumes `T`, produces subtype `Optional<U>`'],
+        ],
       },
       {
         type: 'qa',

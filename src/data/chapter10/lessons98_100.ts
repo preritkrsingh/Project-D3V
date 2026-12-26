@@ -82,6 +82,21 @@ public class ReentrantLockConditionDemo<T> {
         body: 'If `tryLock()` returns `false` or `lockInterruptibly()` throws `InterruptedException`, entering `finally { lock.unlock(); }` throws **`IllegalMonitorStateException`**! Always acquire **before** `try`, or guard with `if (lock.tryLock(...)) { try { ... } finally { lock.unlock(); } }`.',
       },
       {
+        type: 'subheading',
+        text: 'Most-used `ReentrantLock` & `Condition` methods',
+      },
+      {
+        type: 'table',
+        headers: ['Method', 'What it does', 'Usage'],
+        rows: [
+          ['`lock()` / `unlock()`', 'Acquires / releases (always in `finally`!)', 'Critical sections'],
+          ['`tryLock()` / `tryLock(timeout, unit)`', 'Non-blocking / timed acquire', 'Deadlock avoidance & fast-fail contention'],
+          ['`lockInterruptibly()`', 'Waits while remaining cancellable', 'Long waits needing shutdown responsiveness'],
+          ['`newCondition()` → `await()` / `signal()` / `signalAll()`', 'Dedicated wait queues', 'Bounded buffers & custom coordinators'],
+          ['`isHeldByCurrentThread()`', 'Assert ownership in invariants', 'Debugging / defensive checks'],
+        ],
+      },
+      {
         type: 'qa',
         title: 'Self-check: ReentrantLock & Condition queues',
         items: [
@@ -192,6 +207,12 @@ public class StampedLockOptimisticDemo {
         body: 'Because `StampedLock` is **not reentrant**, calling another method that acquires `writeLock()` on the same thread **self-deadlocks instantly**. Always check `sl.validate(stamp)` after copying fields into **local variables**, and keep optimistic reads strictly free of side effects (they may observe torn values before `validate()` catches it!).',
       },
       {
+        type: 'callout',
+        variant: 'note',
+        title: 'Backend usage: read-heavy in-memory routing / feature-flag tables',
+        body: 'If data refreshes rarely (e.g. every 60s) and serves 100k reads/sec, prefer an **immutable `volatile` snapshot swap** first (simplest!). Reach for `ReadWriteLock` or `StampedLock` only when mutating multi-field state in place without allocating a new snapshot.',
+      },
+      {
         type: 'qa',
         title: 'Self-check: ReadWriteLock & StampedLock',
         items: [
@@ -235,7 +256,7 @@ public class StampedLockOptimisticDemo {
       { type: 'heading', id: 'cas-loops', text: 'Compare-And-Swap (CAS) & lock-free loops' },
       {
         type: 'paragraph',
-        text: '**CAS** is a single atomic CPU instruction (`CMPXCHG` on x86) that says: "If memory location `V` still equals expected value `A`, update it to `B` and return `true`; otherwise leave it alone and return `false`." `AtomicInteger`, `AtomicLong`, `AtomicBoolean`, and `AtomicReference<V>` retry in a tight spin loop until CAS succeeds — **no OS blocking or monitor locks**! When you need finer memory ordering than `volatile` (e.g., `getAcquire`/`setRelease` or `getOpaque`), use **Java 9+ `VarHandle`** (the modern safe replacement for `sun.misc.Unsafe`).',
+        text: '**Simple idea:** **CAS (Compare-And-Swap)** updates a number in one indivisible step: "if it’s still `5`, change it to `6`." **`AtomicInteger`** and **`LongAdder`** use this so multiple threads count safely **without blocking on locks**!',
       },
       { type: 'heading', id: 'atomics-demo', text: 'AtomicInteger, AtomicStampedReference & LongAdder' },
       {
@@ -284,6 +305,21 @@ public class AtomicsAndAdderDemo {
         variant: 'note',
         title: 'False sharing silently destroys multi-core scaling!',
         body: 'CPUs fetch memory in **64-byte cache lines**. If two unrelated hot `volatile` variables sit adjacent in the same 64-byte line, Core 1 writing variable X **invalidates Core 2’s cached copy of variable Y** (cache-line ping-ponging!). `Striped64` (`LongAdder`) prevents this using **`@jdk.internal.vm.annotation.Contended`** padding (for user code on Java 9+, requires both `-XX:-RestrictContended` and `--add-exports java.base/jdk.internal.vm.annotation=ALL-UNNAMED`, or manual padding fields in low-latency libraries).',
+      },
+      {
+        type: 'subheading',
+        text: 'Most-used `Atomic*` & `LongAdder` methods',
+      },
+      {
+        type: 'table',
+        headers: ['Method', 'What it does', 'Backend usage'],
+        rows: [
+          ['`get()` / `set(v)`', 'Volatile read / write', 'Shared status & sequence values'],
+          ['`incrementAndGet()` / `getAndIncrement()` / `addAndGet(n)`', 'Atomic counter update', 'Unique in-memory IDs & request counters'],
+          ['`compareAndSet(expect, update)`', 'Single atomic CAS attempt', 'One-time init flags & lock-free transitions'],
+          ['`updateAndGet(fn)` / `accumulateAndGet(x, fn)`', 'CAS retry loop (pure `fn`!)', 'Atomic max/min/state update (Java 8+)'],
+          ['`LongAdder.increment()` / `add(n)` / `sum()` / `sumThenReset()`', 'Striped contention-free counter', 'High-throughput metrics & RPS flush'],
+        ],
       },
       {
         type: 'qa',

@@ -11,7 +11,7 @@ export const LESSONS_60_62: Record<string, ChapterLesson> = {
       { type: 'heading', id: 'collection-vs-map', text: 'Two separate roots: Collection vs Map' },
       {
         type: 'paragraph',
-        text: 'One of the first Java interview questions: **does `Map` extend `Collection`?** **No!** `Map<K, V>` stores key-value *entries* rather than standalone elements, so it forms its own hierarchy alongside `Collection<E>` (which extends `Iterable<E>`). To iterate a `Map`, you ask for one of its three Collection views: `entrySet()`, `keySet()`, or `values()`.',
+        text: '**Simple definition:** **`Collection`** holds individual items (`List`, `Set`, `Queue`). **`Map`** holds **key → value pairs** (like a dictionary) — so `Map` is its own separate family! Loop through a `Map` using `entrySet()`, `keySet()`, or `values()`.',
       },
       {
         type: 'diagram',
@@ -58,7 +58,7 @@ public class IteratorsDemo {
       { type: 'heading', id: 'fail-fast-cme', text: 'Fail-fast iterators & ConcurrentModificationException (CME)' },
       {
         type: 'paragraph',
-        text: 'Non-concurrent collections (`ArrayList`, `HashMap`, `HashSet`, `LinkedList`) maintain an internal structural counter **`modCount`**. When an iterator is created, it snapshots `expectedModCount = modCount`. If the collection is structurally modified (add/remove/clear) *except through the iterator itself*, the next `next()`/`remove()` call throws **`ConcurrentModificationException`**! **Crucial:** fail-fast is **best-effort for bug detection**, NOT a thread-safety guarantee.',
+        text: '**Simple idea:** Changing a normal `ArrayList` or `HashMap` while looping over it crashes with **`ConcurrentModificationException`** — like moving furniture while someone is counting it! Use **`removeIf()`** or **`Iterator.remove()`** to delete safely.',
       },
       {
         type: 'callout',
@@ -74,6 +74,22 @@ public class IteratorsDemo {
           ['**Fail-fast**', '`ArrayList`, `HashSet`, `HashMap`, `TreeMap`', 'Best-effort `ConcurrentModificationException` on `modCount` mismatch'],
           ['**Weakly consistent**', '`ConcurrentHashMap`, `ConcurrentLinkedQueue`', 'Never throws CME; reflects state at or since iterator creation'],
           ['**Snapshot**', '`CopyOnWriteArrayList`, `CopyOnWriteArraySet`', 'Iterates immutable array snapshot; never throws CME, cannot call `it.remove()`'],
+        ],
+      },
+      {
+        type: 'subheading',
+        text: 'Most-used `Collection<E>` methods cheat sheet',
+      },
+      {
+        type: 'table',
+        headers: ['Method', 'What it does', 'Backend / common usage'],
+        rows: [
+          ['`add(e)` / `addAll(c)`', 'Inserts one / all elements', 'Building batch payloads & DTO lists'],
+          ['`remove(o)` / `removeIf(pred)` / `removeAll(c)`', 'Deletes matching elements (`removeIf` O(n) on `ArrayList`)', 'Filtering out disabled/expired items in place'],
+          ['`retainAll(c)`', 'Keeps only elements also in `c` (intersection)', 'Matching user permissions against required roles'],
+          ['`contains(o)` / `containsAll(c)`', 'Membership check (O(1) `Set`, O(n) `List`)', 'Always use a `Set` inside loops!'],
+          ['`size()` / `isEmpty()` / `clear()`', 'Count, empty check, wipe', 'Prefer `isEmpty()` over `size() == 0`'],
+          ['`toArray(String[]::new)` (Java 11+)', 'Typed array conversion', 'Interfacing with legacy JDBC / varargs APIs'],
         ],
       },
       {
@@ -117,10 +133,10 @@ public class IteratorsDemo {
     readTime: '13 min read',
     javaVersions: 'Java 8–25',
     blocks: [
-      { type: 'heading', id: 'arraylist-internals', text: 'ArrayList internals & 1.5× resizing math' },
+      { type: 'heading', id: 'arraylist-internals', text: 'How ArrayList works & grows' },
       {
         type: 'paragraph',
-        text: '`ArrayList<E>` wraps a contiguous **`Object[] elementData`** array. Calling `new ArrayList<>()` creates a lazy empty shared array (`DEFAULTCAPACITY_EMPTY_ELEMENTDATA`) with **0 allocation** until the first `add()`, which jumps to capacity **10** (contrast: `new ArrayList<>(0)` uses `EMPTY_ELEMENTDATA` and grows `0 → 1`!). On overflow, `grow()` expands capacity by **1.5×** (`oldCapacity + (oldCapacity >> 1)`), yielding **amortized O(1)** appends. Note that `remove()`/`clear()` **never shrink** `elementData` — call `trimToSize()` explicitly if needed.',
+        text: '`ArrayList` stores items inside a **resizable array**. A new `new ArrayList<>()` starts empty and allocates space for **10 items** on your first `add()`. When it fills up, Java automatically grows it by **1.5×**, so adding at the end stays fast. Calling `remove()` or `clear()` does **not** shrink the array — call `trimToSize()` only if you need to free unused slots.',
       },
       {
         type: 'diagram',
@@ -188,6 +204,23 @@ public class ArrayListAndSubList {
         body: '`List<Integer>` inherits both `remove(int index)` and `remove(Object o)`. Passing a primitive `int` always selects **index removal**; wrap with `nums.remove(Integer.valueOf(1))` to remove the matching element value.',
       },
       {
+        type: 'subheading',
+        text: 'Most-used `List<E>` methods cheat sheet',
+      },
+      {
+        type: 'table',
+        headers: ['Method', 'What it does', 'Complexity (`ArrayList`)'],
+        rows: [
+          ['`get(i)` / `set(i, e)`', 'Random access read / overwrite', 'O(1)'],
+          ['`add(e)` / `add(i, e)`', 'Append / insert at index (shifts tail)', 'O(1) amort / O(n)'],
+          ['`remove(int i)` / `remove(Object o)`', 'Delete by index vs value', 'O(n)'],
+          ['`indexOf(o)` / `lastIndexOf(o)`', 'First/last index (`-1` if absent)', 'O(n)'],
+          ['`replaceAll(fn)` / `sort(cmp)`', 'In-place map / TimSort (Java 8+)', 'O(n) / O(n log n)'],
+          ['`subList(from, to)`', 'Live backed slice `[from, to)`', 'O(1) view'],
+          ['`getFirst()` / `getLast()` / `reversed()`', 'Unified ends & reversed view (Java 21+)', 'O(1)'],
+        ],
+      },
+      {
         type: 'qa',
         title: 'Self-check: ArrayList & LinkedList',
         items: [
@@ -232,7 +265,7 @@ public class ArrayListAndSubList {
       { type: 'heading', id: 'copyonwrite-arraylist', text: 'CopyOnWriteArrayList: lock-free snapshot iteration' },
       {
         type: 'paragraph',
-        text: '`CopyOnWriteArrayList<E>` (in `java.util.concurrent`) holds a **`volatile Object[]`** array. Every mutating operation (`add`, `set`, `remove`, `clear`) acquires an internal lock, **copies the entire array**, modifies the copy, and swaps the `volatile` reference atomically. Readers and iterators read the immutable snapshot array with **zero locks** and **never throw `ConcurrentModificationException`**!',
+        text: '**Simple idea:** **`CopyOnWriteArrayList`** makes a **fresh copy on every write** so readers can loop safely with zero locks. Great for tiny lists that rarely change (like event listeners); terrible for lists that change often!',
       },
       {
         type: 'code',
@@ -290,6 +323,12 @@ public class CopyOnWriteDemo {
         variant: 'gotcha',
         title: 'Arrays.asList(new int[]{1, 2, 3}) creates List<int[]> of size 1!',
         body: 'Because generics don’t accept primitive `int`, `Arrays.asList(new int[]{1, 2, 3})` treats the whole array as a **single element** (`List<int[]>`, `size() == 1`)! Use `Integer[]` or `IntStream.of(arr).boxed().toList()`. Also contrast `Arrays.asList()` (fixed-size view, **allows `null` and `.set()`**, reflects array changes) with `List.of()` (Java 9+, **fully immutable**, rejects `null` and `.set()`).',
+      },
+      {
+        type: 'callout',
+        variant: 'note',
+        title: 'Backend usage: event listeners & `addIfAbsent` / `addAllAbsent`',
+        body: 'Ideal for **observer/listener lists**, **HTTP filter chains**, and **small hot config snapshots** (99%+ reads, rare writes). Use atomic `addIfAbsent(e)` / `addAllAbsent(c)` instead of `contains` + `add`, and never use `CopyOnWriteArrayList` as a request buffer or queue.',
       },
       {
         type: 'qa',

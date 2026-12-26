@@ -11,7 +11,7 @@ export const LESSONS_05_06: Record<string, ChapterLesson> = {
       { type: 'heading', id: 'why-char-is-16-bit', text: 'Why `char` is 16 bits unsigned (and what changed)' },
       {
         type: 'paragraph',
-        text: 'When Java was designed in 1995, Unicode fit comfortably inside 65,536 characters (`U+0000` to `U+FFFF`). So Java made **`char`** an **unsigned 16-bit integer** (`0` to `65,535`, written with single quotes like `\'A\'`) representing a single **UTF-16 code unit**. Today Unicode defines over 1.1 million code points (including CJK extensions, historic scripts, math symbols, and emoji), so a single `char` can no longer hold every human character — **it only holds one UTF-16 code unit**.',
+        text: '**Definition:** A `char` stores one **16-bit code unit** (a number from `0` to `65,535`, written in single quotes like `\'A\'`). That was enough for every character in 1995, but today emoji and rare symbols need **two `char`s** stuck together.',
       },
       {
         type: 'callout',
@@ -174,6 +174,18 @@ System.out.println("🚀A".offsetByCodePoints(0, 1));           // 2 (index of '
         body: 'Even though `char` is 16-bit, since **Java 9** `String` stores characters in a **`byte[]`** with a 1-byte Latin-1 flag (`coder`) whenever all characters fit in `0x00–0xFF`, falling back to UTF-16 only when needed (e.g., `₹`, CJK, or emoji).',
       },
 
+      {
+        type: 'table',
+        headers: ['UTF-8 / char method', 'What it does', 'Backend usage'],
+        rows: [
+          ['`str.getBytes(StandardCharsets.UTF_8)`', 'Encodes `String` → UTF-8 `byte[]` deterministically', 'HTTP bodies, Kafka messages, HMAC/JWT signing'],
+          ['`new String(bytes, StandardCharsets.UTF_8)`', 'Decodes UTF-8 `byte[]` → `String`', 'Reading socket/file payloads (never omit charset!)'],
+          ['`Character.toString(int codePoint)`', 'Converts any Unicode code point → `String` (Java 11+)', 'Cleaner than `new String(Character.toChars(cp))`'],
+          ['`Character.digit(ch, radix)`', 'Converts digit char in base `radix` → `int` (`-1` if invalid)', 'Parsing hex tokens (`Character.digit(\'f\', 16)` → `15`)'],
+          ['`Character.forDigit(num, radix)`', 'Converts `0..radix-1` → lowercase char', 'Encoding hex/base-36 IDs'],
+        ],
+      },
+
       { type: 'heading', id: 'self-check-ch5', text: 'Self-check questions' },
       {
         type: 'qa',
@@ -217,7 +229,7 @@ System.out.println("🚀A".offsetByCodePoints(0, 1));           // 2 (index of '
       { type: 'heading', id: 'widening-vs-narrowing', text: 'Widening (implicit) vs narrowing (explicit) casts' },
       {
         type: 'paragraph',
-        text: 'Because Java is strongly typed, moving a value from one primitive type slot to another follows a strict safety ladder. Going **up** the ladder (smaller range → larger range) happens **automatically (widening)**. Going **down** the ladder risks losing magnitude or fractional digits, so the compiler forces you to write an **explicit cast `(TargetType)`** acknowledging the risk (**narrowing**).',
+        text: '**Definition:** Converting a **small type → bigger type** (like `int → long`) happens automatically because nothing is lost (**widening**). Going **bigger → smaller** (like `double → int`) can lose data, so Java makes you write `(int)` explicitly (**narrowing**). Think of pouring water: small cup → big bucket is safe; big bucket → small cup can spill!',
       },
       {
         type: 'diagram',
@@ -286,7 +298,7 @@ String text = String.valueOf(parsed);       // "128"
       { type: 'heading', id: 'binary-numeric-promotion', text: 'Binary numeric promotion (why `byte + byte` is `int`)' },
       {
         type: 'paragraph',
-        text: 'Whenever you combine two numeric operands with a binary arithmetic operator (`+`, `-`, `*`, `/`, `%`, `<`, `==`), the JVM applies **binary numeric promotion** (JLS §5.6) *before* performing the operation:',
+        text: 'Before doing math (`+`, `-`, `*`, `/`), Java automatically widens small types so both sides match — **the simplest rule to remember**: `byte`, `short`, and `char` always become **`int`** first!',
       },
       {
         type: 'list',
@@ -331,7 +343,7 @@ double avgStillWrong = (double) (5 / 2); // computes 2 FIRST, then casts -> 2.0!
       { type: 'heading', id: 'compound-assignment-cast', text: 'The hidden cast inside compound assignments (`+=`, `-=`, `*=`, `/=`)' },
       {
         type: 'paragraph',
-        text: 'One of Java’s most famous interview traps: **`x = x + 1`** and **`x += 1`** are **NOT** always identical! By the Java Language Specification (§15.26.2), a compound assignment **`E1 op= E2`** is defined as **`E1 = (T) ((E1) op (E2))`**, where **`T`** is the type of `E1` — meaning Java **automatically inserts an implicit narrowing cast**!',
+        text: 'Watch this classic surprise: `b = b + 1` **fails** on a `byte`, but `b += 1` **works**! Why? Because `+=`, `-=`, `*=`, and `/=` secretly add an automatic cast `(byte) (b + 1)` for you.',
       },
       {
         type: 'code',
@@ -356,6 +368,22 @@ System.out.println(wrap);`,
         variant: 'gotcha',
         title: 'Unary `++` and `--` also include an implicit cast!',
         body: 'Just like `+=`, writing `byte b = 127; b++;` **compiles cleanly** and silently wraps `b` to **`-128`** — no cast required and no runtime error thrown.',
+      },
+
+      {
+        type: 'subheading',
+        text: 'Most-used type conversion methods & backend gotchas',
+      },
+      {
+        type: 'table',
+        headers: ['Method', 'Converts', 'Backend usage / trap'],
+        rows: [
+          ['`Math.toIntExact(long)`', '`long` → `int` (throws on overflow)', 'Safe narrowing of DB `BIGINT` count/offset to Java `int`'],
+          ['`Integer.parseInt(s)` / `Long.parseLong(s)`', '`String` → primitive', 'Throws `NumberFormatException` on `null` or whitespace'],
+          ['`String.valueOf(x)`', 'Any primitive/object → `String`', 'Null-safe (`"null"` instead of NPE); prefer over `"" + x`'],
+          ['`num.intValue()` / `longValue()` / `doubleValue()`', '`Number` → primitive', 'Unboxes wrappers (NPE if wrapper is `null`!)'],
+          ['`Math.round(double)`', '`double` → `long`', 'Rounds half toward `+∞` (financial code uses `BigDecimal` `RoundingMode`)'],
+        ],
       },
 
       { type: 'heading', id: 'self-check-ch6', text: 'Self-check questions' },

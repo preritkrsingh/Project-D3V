@@ -11,7 +11,7 @@ export const LESSONS_83_85: Record<string, ChapterLesson> = {
       { type: 'heading', id: 'input-output-stream', text: 'InputStream & OutputStream fundamentals' },
       {
         type: 'paragraph',
-        text: 'Use **byte streams** (`InputStream` / `OutputStream`) for **binary data** (images, ZIPs, PDFs, serialized bytes, TCP sockets). `read()` returns an **`int` in `0..255`**, or **`-1`** at End Of File (EOF) — returning `int` instead of `byte` lets Java represent all 256 possible byte values (including `0xFF`) without colliding with `-1`! When converting a signed `byte b` to an unsigned `int`, mask with **`b & 0xFF`**. For exact skips, prefer **`skipNBytes(long)`** (Java 12+); for decoding bytes to text from `ByteArrayOutputStream`, use **`baos.toString(StandardCharsets.UTF_8)`** (Java 10+).',
+        text: 'Think of **byte streams** (`InputStream` and `OutputStream`) as pipes that move **raw bytes** — perfect for images, PDFs, ZIP files, and network data. Calling `read()` hands you one byte as an `int` from `0` to `255`, or `-1` when there is nothing left to read (End of File). Java returns `int` instead of `byte` because a normal `byte` can hold `-1`, which would look identical to "end of file"! To turn a signed `byte b` into `0..255`, use `b & 0xFF`. When you want to skip an exact number of bytes, call `skipNBytes(long)`; to turn collected bytes into text, call `baos.toString(StandardCharsets.UTF_8)`.',
       },
       { type: 'heading', id: 'file-bytearray-streams', text: 'File & ByteArray streams + transferTo() (Java 9+)' },
       {
@@ -71,6 +71,20 @@ public class ByteStreamsDemo {
         body: '`in.read(buf)` is **NOT guaranteed to fill `buf`** even before EOF (especially on sockets or pipes)! Always track `int bytesRead = in.read(buf)` and write `out.write(buf, 0, bytesRead)`. For exact-length reads, use **`readNBytes(len)`** (Java 11+). Never call `readAllBytes()` (Java 9+) on unbounded or huge streams (risks `OutOfMemoryError`). Always wrap OS streams in `try-with-resources`.',
       },
       {
+        type: 'subheading',
+        text: 'Most-used `InputStream` & `OutputStream` methods',
+      },
+      {
+        type: 'table',
+        headers: ['Method', 'What it does', 'Backend / safety note'],
+        rows: [
+          ['`read()` / `read(buf[, off, len])`', 'Reads 1 byte (`0..255`) or up to `len` (`-1` EOF)', 'Never assume `buf` is completely filled'],
+          ['`readNBytes(n)` (J11+) / `readAllBytes()` (J9+)', 'Reads exact `n` bytes / all remaining', 'Always cap size on untrusted HTTP uploads!'],
+          ['`skipNBytes(n)` (J12+) / `transferTo(out)` (J9+)', 'Skips exact bytes / copies to `OutputStream`', 'Clean binary piping without manual loops'],
+          ['`write(buf, 0, len)` / `flush()` / `close()`', 'Writes exact count, flushes, closes', 'Use `try-with-resources` always'],
+        ],
+      },
+      {
         type: 'qa',
         title: 'Self-check: Byte streams',
         items: [
@@ -114,7 +128,7 @@ public class ByteStreamsDemo {
       { type: 'heading', id: 'reader-writer-hierarchy', text: 'Reader & Writer vs InputStream & OutputStream' },
       {
         type: 'paragraph',
-        text: 'Never read text with raw byte streams and `(char)` casts — multi-byte encodings like UTF-8 split characters across 1–4 bytes. **`Reader`** and **`Writer`** operate on UTF-16 `char` code units and translate bytes ↔ characters using a **`Charset`**. The bridge classes **`InputStreamReader`** and **`OutputStreamWriter`** connect any byte stream to a character stream.',
+        text: 'Never read text one raw byte at a time and cast it to `char` — a single emoji or accented letter like `é` takes 2–4 bytes in UTF-8, so cutting it in half turns it into garbled symbols. Think of a **Charset** (like UTF-8) as a dictionary that turns bytes into readable letters and back. **`Reader`** and **`Writer`** speak in characters instead of raw bytes, and **`InputStreamReader`** / **`OutputStreamWriter`** act as the translator connecting any byte stream to a character stream.',
       },
       {
         type: 'diagram',
@@ -162,7 +176,7 @@ public class CharsetsBridgeDemo {
         type: 'callout',
         variant: 'gotcha',
         title: 'PrintWriter swallows IOExceptions — and old FileReader used OS default encoding!',
-        body: '`PrintWriter` (character-based) and **`PrintStream`** (byte-based, e.g., `System.out`/`System.err`) both catch every `IOException` internally; you must call **`checkError()`** if failures matter! On **Java 17 and earlier**, `new FileReader(file)` silently used the OS default charset (e.g., `windows-1252` on Windows vs `UTF-8` on Linux). **Java 11+** added `new FileReader(file, StandardCharsets.UTF_8)`, and **Java 18 (JEP 400)** made `UTF-8` the JVM default — still pass `StandardCharsets.UTF_8` explicitly. Note that `InputStreamReader` silently replaces malformed UTF-8 sequences with `\uFFFD`; for strict validation, use a **`CharsetDecoder`** with `CodingErrorAction.REPORT`.',
+        body: '`PrintWriter` and `PrintStream` (like `System.out`) quietly hide write errors instead of throwing an exception — call `checkError()` if failures matter! On **Java 17 and earlier**, `new FileReader(file)` used whatever default encoding the OS happened to have (so a file looked right on Linux and broke on Windows). Modern Java (18+) defaults to **UTF-8** everywhere, but still pass `StandardCharsets.UTF_8` explicitly so your code is safe on every machine. Also note: broken bytes are replaced with `\\uFFFD` unless you configure strict checking with a `CharsetDecoder`.',
       },
       { type: 'heading', id: 'encoding-checklist', text: 'Encoding comparison & best practices' },
       {
@@ -174,6 +188,12 @@ public class CharsetsBridgeDemo {
           ['`new FileReader(file)` (no charset)', 'Relies on JVM default', 'Safe on Java 18+, risky on older JDKs'],
           ['`(char) inputStream.read()`', 'Broken for non-ASCII', '**Never do this** — causes mojibake'],
         ],
+      },
+      {
+        type: 'callout',
+        variant: 'note',
+        title: 'Backend usage: text vs binary HTTP payloads',
+        body: 'Decode JSON/CSV/webhook bodies with explicit `StandardCharsets.UTF_8` (required when computing HMAC signatures too!). Never pass binary uploads (images, PDFs, ZIPs) through a `Reader`/`String` — invalid UTF-8 byte sequences get silently corrupted into `\\uFFFD`.',
       },
       {
         type: 'qa',
@@ -219,7 +239,7 @@ public class CharsetsBridgeDemo {
       { type: 'heading', id: 'why-buffering', text: 'Why buffering transforms I/O throughput' },
       {
         type: 'paragraph',
-        text: 'An unbuffered `FileInputStream.read()` asks the OS kernel for **1 single byte per syscall** — orders of magnitude slower than reading from user-space memory. **`BufferedInputStream`**, **`BufferedOutputStream`**, **`BufferedReader`**, and **`BufferedWriter`** maintain an internal memory buffer (**8 KB by default**; customizable via constructor), turning thousands of syscalls into a handful of bulk reads/writes. Buffering also unlocks **`mark(readlimit)`** and **`reset()`** for lookahead parsing (always check **`markSupported()`** on arbitrary streams first).',
+        text: 'Reading a file one byte at a time is like carrying groceries from your car one apple per trip — every call has to ask the operating system for data. **Buffered streams** (`BufferedInputStream`, `BufferedOutputStream`, `BufferedReader`, `BufferedWriter`) grab a whole bag at once into an in-memory **8 KB buffer** and hand it out fast from RAM. Buffering also lets you peek ahead and rewind slightly with `mark()` and `reset()` (check `markSupported()` first).',
       },
       { type: 'heading', id: 'flush-semantics', text: 'Flush semantics & auto-flush behavior' },
       {
@@ -272,6 +292,12 @@ public class BufferingStreamingDemo {
         variant: 'gotcha',
         title: 'Never read and write a PipedStream on the same thread!',
         body: '`PipedInputStream`/`PipedOutputStream` default to a **1024-byte** circular buffer (and `PipedReader`/`PipedWriter` default to **1024 chars**); both accept a custom buffer size via constructor since Java 1.6. Using both ends on a single thread **deadlocks** as soon as the buffer fills. In modern Java, prefer a **`BlockingQueue`** or **`ExecutorService`** for inter-thread messaging unless you specifically need an `InputStream`/`OutputStream` adapter.',
+      },
+      {
+        type: 'callout',
+        variant: 'tip',
+        title: 'Backend usage: stream large exports & uploads',
+        body: 'When serving a 500 MB CSV export or ingesting a big upload, stream directly with `BufferedWriter` / `InputStream.transferTo()` / Spring `StreamingResponseBody` so heap usage stays constant (~few KB) instead of allocating a giant `String` or `byte[]` that OOM-kills your container!',
       },
       {
         type: 'qa',

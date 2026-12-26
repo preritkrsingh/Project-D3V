@@ -11,11 +11,11 @@ export const LESSONS_01_02: Record<string, ChapterLesson> = {
       { type: 'heading', id: 'mental-model', text: 'The mental model: why Java uses a virtual machine' },
       {
         type: 'paragraph',
-        text: 'Languages like C and Rust compile source code directly into machine instructions for a single CPU architecture and OS (for example, x86-64 Linux ELF or Apple Silicon Mach-O). Languages like Python or older JavaScript engines traditionally interpreted source code line by line at runtime. **Java deliberately sits in between**: it compiles your `.java` source code once into a compact, strongly typed, stack-based intermediate format called **bytecode** (`.class` files).',
+        text: '**Definition:** Java compiles your code once into **bytecode** (`.class` files), and the **JVM** runs that bytecode on any computer. Think of bytecode like **sheet music**: you write the song once, and any musician (Windows, Mac, Linux JVM) who knows how to read sheet music can play it.',
       },
       {
         type: 'paragraph',
-        text: 'You then ship that exact same bytecode to any operating system that has a compatible **Java Virtual Machine (JVM)** installed. The JVM checks the bytecode for safety, starts executing quickly via an interpreter, measures which methods actually consume time, and compiles those hot paths into heavily optimized native machine code using a **Just-In-Time (JIT) compiler**.',
+        text: 'At first, the JVM reads bytecode line by line so your app starts quickly. While your app runs, it spots the code you run most often and turns it into super-fast native machine code (**JIT compiler**).',
       },
       {
         type: 'diagram',
@@ -63,7 +63,7 @@ export const LESSONS_01_02: Record<string, ChapterLesson> = {
         type: 'callout',
         variant: 'modern',
         title: 'No separate JRE since Java 11',
-        body: 'Modern Docker containers and servers either install a headless JDK distribution (Eclipse Temurin, Amazon Corretto, Azul Zulu, Oracle JDK) or generate a minimal custom runtime image with **`jlink`** that includes only the exact JDK modules your app requires — often shrinking runtime images from ~300 MB down to ~45 MB.',
+        body: 'Today you just install a **JDK** (like Eclipse Temurin or Amazon Corretto) everywhere — both on your laptop and on servers. When deploying small Docker images, `jlink` lets you bundle only the parts of Java your app actually uses.',
       },
       {
         type: 'subheading',
@@ -94,10 +94,10 @@ export const LESSONS_01_02: Record<string, ChapterLesson> = {
         type: 'list',
         ordered: true,
         items: [
-          '**Lexical analysis & parsing**: converts source text into an Abstract Syntax Tree (AST) and checks grammar.',
-          '**Name resolution & type checking**: resolves imports, enforces static typing, infers generics and `var`, and checks definite assignment.',
-          '**Desugaring**: lowers syntax sugar such as enhanced `for-each` loops, string concatenation (`invokedynamic`), try-with-resources, and switch expressions into primitive JVM constructs.',
-          '**Bytecode emission**: writes `.class` files containing a constant pool, field/method metadata, stack map frames, and JVM opcodes.',
+          '**Parse**: reads your `.java` text and checks syntax (missing `;`, typos).',
+          '**Type check**: confirms types match (you cannot store text inside an `int`).',
+          '**Simplify**: turns convenient shortcuts (like `for-each` loops) into basic JVM instructions.',
+          '**Save bytecode**: writes `.class` files that the JVM can run.',
         ],
       },
       {
@@ -108,10 +108,10 @@ export const LESSONS_01_02: Record<string, ChapterLesson> = {
         type: 'list',
         ordered: true,
         items: [
-          '**Loading (lazy)**: Java loads classes only on first active use via the **Parent Delegation Model** — `Application ClassLoader` asks `Platform ClassLoader`, which asks `Bootstrap ClassLoader` (`java.base`) first so user code cannot spoof core classes like `java.lang.String`.',
-          '**Linking (Verify → Prepare → Resolve)**: the verifier proves operand stacks never overflow/underflow and types match; prepare allocates static fields with zero/default values; resolve turns symbolic constant-pool references into direct pointers.',
-          '**Initialization**: executes `static` field initializers and `static {}` blocks in top-to-bottom source order — exactly once per class per class loader.',
-          '**Tiered execution (Interpreter → C1 → C2)**: the JVM interprets bytecode immediately for fast startup. Once a method or loop crosses an invocation threshold, **C1** compiles it quickly with light optimizations and profiling counters. Truly hot code is then recompiled by **C2** using aggressive optimizations (inlining, loop unrolling, escape analysis, dead-code elimination).',
+          '**Load**: brings each class into memory only when first needed. Core Java classes (`String`, `Object`) load first so your code cannot accidentally replace them.',
+          '**Verify & prepare**: checks the bytecode is safe and creates empty space for `static` variables.',
+          '**Initialize**: runs `static` values and `static {}` blocks once.',
+          '**Run & speed up**: starts immediately with an interpreter, then the **JIT compiler** optimizes frequently run code into fast CPU instructions.',
         ],
       },
       {
@@ -215,6 +215,24 @@ java -cp "out:lib/*" com.example.App`,
         body: 'You **compile** a file path (`javac src/Greeting.java`), but you **run** a fully qualified **class name** (`java -cp out Greeting` — **no `.class` extension** and **dots instead of slashes** for packages like `com.example.App`). Running `java out/Greeting.class` tells the JVM to look for a class named `class` inside package `out/Greeting`!',
       },
 
+      {
+        type: 'subheading',
+        text: 'Backend usage: production JVM flags & runtime inspection methods',
+      },
+      {
+        type: 'table',
+        headers: ['Flag / Method', 'What it does', 'Backend / prod usage'],
+        rows: [
+          ['`-Xms512m -Xmx2g`', 'Sets initial & max Heap size', 'Pin inside containers to prevent unpredictable OOMKills'],
+          ['`-XX:+UseG1GC` / `-XX:+UseZGC`', 'Selects garbage collector', 'G1 (default balanced) or ZGC (ultra-low pause latency)'],
+          ['`-Dkey=val`', 'Sets a JVM system property', 'Pass config flags (e.g. `-Dspring.profiles.active=prod`)'],
+          ['`-jar app.jar`', 'Runs executable JAR via `Main-Class` manifest', 'Standard Spring Boot / microservice launch command'],
+          ['`Runtime.getRuntime().availableProcessors()`', 'CPU cores visible to JVM (cgroup-aware)', 'Sizing thread pools & DB connection pools'],
+          ['`Runtime.getRuntime().maxMemory()`', 'Max Heap bytes JVM can allocate', 'Health checks & memory budget diagnostics'],
+          ['`System.getProperty("java.version")`', 'Reads runtime JDK version string', 'Startup banners & feature/env diagnostics'],
+        ],
+      },
+
       { type: 'heading', id: 'self-check-ch1', text: 'Self-check questions' },
       {
         type: 'qa',
@@ -259,7 +277,7 @@ java -cp "out:lib/*" com.example.App`,
       { type: 'heading', id: 'classic-main', text: 'Dissecting the classic `main()` entry point' },
       {
         type: 'paragraph',
-        text: 'Now that you know how `javac` and the JVM cooperate, let us examine how the JVM knows *where to begin executing*. In classic Java (Java 8–21), every executable program must define a method matching the exact launcher contract `public static void main(String[] args)`.',
+        text: '**Definition:** `main()` is the **front door** of a Java program — the exact method the JVM looks for and runs first. In classic Java (8–21), write `public static void main(String[] args)`.',
       },
       {
         type: 'code',
@@ -463,7 +481,7 @@ Item: Book | Qty: 2 | Price: 19.50
       { type: 'heading', id: 'jshell-repl', text: 'Interactive exploration with JShell (Java 9+)' },
       {
         type: 'paragraph',
-        text: '**JShell** is Java’s built-in Read-Eval-Print Loop (REPL). Instead of creating a scratch class just to test a math expression, operator behavior, or API method, type `jshell` in your terminal and evaluate snippets immediately. JShell relaxes trailing semicolons for single expressions and auto-assigns results to temporary variables like `$1`, `$2`.',
+        text: '**JShell** is a quick scratchpad built right into Java. Open your terminal, type `jshell`, and test any line of code immediately — no need to create a class or file first.',
       },
       {
         type: 'code',
@@ -488,6 +506,27 @@ jshell> /exit        // quit JShell`,
       {
         type: 'paragraph',
         text: 'A fantastic learning habit: keep a JShell tab open while reading **Lessons 3 through 10**. Whenever you wonder “what happens if I divide `-7` by `2`?” or “what does `(byte) 130` print?”, test it in two seconds and confirm your mental model against the real JVM.',
+      },
+
+      {
+        type: 'subheading',
+        text: 'Backend usage: lifecycle hooks & formatting methods',
+      },
+      {
+        type: 'table',
+        headers: ['Method', 'What it does', 'Backend / CLI usage'],
+        rows: [
+          ['`Runtime.getRuntime().addShutdownHook(Thread)`', 'Runs cleanup on SIGTERM / Ctrl+C', 'Flush logs, drain HTTP requests, close pools on deploy'],
+          ['`System.exit(code)`', 'Terminates JVM immediately with OS exit code', 'CLI tools & fatal startup errors (avoid inside request handlers!)'],
+          ['`String.format(fmt, args...)`', 'Formats text using `%s`, `%d`, `%n` specifiers', 'Structured error/audit messages (prefer parameterized SLF4J in logs)'],
+          ['`fmt.formatted(args...)`', 'Instance shorthand for `String.format` (Java 15+)', '`"%s:%d".formatted(host, port)` — cleaner in config & errors'],
+        ],
+      },
+      {
+        type: 'callout',
+        variant: 'note',
+        title: 'Backends avoid `System.out.println`',
+        body: 'In production services, use a structured logger (**SLF4J + Logback**) instead of `System.out` — loggers add timestamps, thread/trace IDs, log levels (`INFO`/`ERROR`), async buffering, and JSON formatting.',
       },
 
       { type: 'heading', id: 'self-check-ch2', text: 'Self-check questions' },

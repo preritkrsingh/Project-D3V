@@ -11,7 +11,7 @@ export const LESSONS_76_78: Record<string, ChapterLesson> = {
       { type: 'heading', id: 'pipeline-anatomy', text: 'Source → Intermediate → Terminal anatomy' },
       {
         type: 'paragraph',
-        text: 'A `Stream<T>` is **NOT a data structure** — it stores no elements and never mutates its source collection! Every pipeline has three parts: (1) a **source** (`list.stream()`, `Arrays.stream()`, `Files.lines()`), (2) zero or more **lazy intermediate operations** (`filter`, `map`, `flatMap`, `limit`) that return a new `Stream`, and (3) **one terminal operation** (`toList`, `collect`, `reduce`, `findFirst`, `forEach`, `count`) that triggers execution.',
+        text: '**Definition:** A **`Stream`** is a **conveyor belt** for processing items step-by-step: **Source** (a list) → **Middle steps** (`filter`, `map`) → **End step** (`toList`, `count`). It **doesn’t store data** and **doesn’t change** the original list — and nothing runs until you add the end step!',
       },
       {
         type: 'diagram',
@@ -71,6 +71,12 @@ public class StreamPipelineRules {
         variant: 'note',
         title: 'Only close streams backed by OS resources!',
         body: 'In **Java 9+**, `list.stream().count()` can compute the size **directly from the `Spliterator` in O(1)** (skipping intermediate `peek`/`map` completely if no `filter` exists!). For I/O streams (`Files.lines`, `Files.walk`, `Files.list`), always wrap in `try (var s = Files.lines(path)) { ... }` so the file descriptor closes deterministically.',
+      },
+      {
+        type: 'callout',
+        variant: 'gotcha',
+        title: 'Backend rule: filter/sort/paginate in SQL, NOT Java Streams!',
+        body: 'A classic backend performance bug is calling `repo.findAll().stream().filter(...).limit(20)` — loading 500,000 rows over the network just to discard 499,980 in memory! Push filtering, sorting, counting, and pagination to the database (`WHERE` / `ORDER BY` / `LIMIT`), and use Streams for small in-memory DTO mapping and aggregation.',
       },
       {
         type: 'qa',
@@ -176,6 +182,12 @@ public class PrimitiveStreamsDemo {
         text: 'Passing an **untyped** `null` literal to `Stream.of(null)` (or `Stream.of((Object[]) null)`) passes a `null` varargs array and throws **`NullPointerException`**. In contrast, `Stream.of((Object) null)` creates a **1-element stream containing `null`**. For 0-or-1 semantics on a nullable variable, always use **`Stream.ofNullable(x)`** (Java 9+).',
       },
       {
+        type: 'callout',
+        variant: 'note',
+        title: 'Backend usage: metrics stats & fixture generation',
+        body: 'Use `DoubleStream.summaryStatistics()` / `LongStream.summaryStatistics()` for quick in-memory latency/size rollups (min/max/avg/count in one pass), and `IntStream.range(0, n).mapToObj(...)` to generate clean unit-test fixtures.',
+      },
+      {
         type: 'qa',
         title: 'Self-check: Primitive streams & creation',
         items: [
@@ -219,7 +231,7 @@ public class PrimitiveStreamsDemo {
       { type: 'heading', id: 'map-vs-flatmap', text: 'map vs flatMap vs mapMulti (Java 16+)' },
       {
         type: 'paragraph',
-        text: '**`map()`** is 1-to-1 (`T → R`). **`flatMap()`** is 1-to-many (`T → Stream<R>`), flattening nested streams/lists/Optionals into one flat stream (per spec, returning `null` from the mapper is treated as an empty stream — no NPE!). **Java 16+ `mapMulti()`** is an imperative, **allocation-free alternative to `flatMap()`** — instead of creating a tiny `Stream` object for every input element (huge overhead when emitting 0 or 1 item!), you push outputs directly into a `Consumer<R>`. Note that `sorted()` without a `Comparator` throws `ClassCastException` at runtime if elements do not implement `Comparable`.',
+        text: '**Easy rule:** **`map()`** turns **1 item → 1 item** (like uppercasing a name). **`flatMap()`** turns **1 item → many items** and flattens them into one list (like turning orders into all their line items). Need less allocation? Use **`mapMulti()`** (Java 16+).',
       },
       { type: 'heading', id: 'intermediate-ops-demo', text: 'flatMap, mapMulti & prefix slicing in action' },
       {
@@ -271,6 +283,12 @@ public class IntermediateOpsDemo {
         variant: 'gotcha',
         title: 'Do NOT rely on peek() for side effects — Java 9+ can skip it entirely!',
         body: 'In **Java 9+**, `Stream.of(1, 2, 3).peek(System.out::println).count()` **prints NOTHING**, because `count()` optimizes straight from the source `Spliterator` size! Always put side effects in a **terminal** `forEach()`, never in `peek()`. Also remember `distinct()` uses `equals()`/`hashCode()` (and preserves encounter order on ordered streams).',
+      },
+      {
+        type: 'callout',
+        variant: 'tip',
+        title: 'Backend usage: avoid O(n²) `contains()` inside `.filter()`',
+        body: 'Before filtering a large stream against another list (`items.stream().filter(allowList::contains)`), convert `allowList` into a **`Set`** first (`Set.copyOf(allowList)`) — turning O(n × m) into O(n)!',
       },
       {
         type: 'qa',

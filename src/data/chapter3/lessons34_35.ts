@@ -11,7 +11,7 @@ export const LESSONS_34_35: Record<string, ChapterLesson> = {
       { type: 'heading', id: 'jspecify', text: 'JSpecify: Java\'s standard nullability annotations' },
       {
         type: 'paragraph',
-        text: 'Historically, Java fragmented across incompatible annotations (`javax.annotation`, JetBrains, SpotBugs, Spring, Checker Framework). **JSpecify 1.0** (`org.jspecify.annotations`) unifies the ecosystem — adopted by Spring Framework 7 / Spring Boot 4, Guava, Reactor, and Kotlin interop.',
+        text: '**Simple rule:** Use **`@Nullable`** to mark values that *might* be missing, and **`@NullMarked`** on a package to mean "nothing is `null` unless I say so." That turns hidden `NullPointerException` bugs into clear warnings in your editor.',
       },
       {
         type: 'code',
@@ -146,6 +146,24 @@ public class OptionalRightAndWrong {
         body: 'Modern JVMs inspect bytecode to report the exact failing expression — e.g. `Cannot invoke "Address.city()" because the return value of "Order.address()" is null` — eliminating guesswork on chained calls.',
       },
       {
+        type: 'subheading',
+        text: 'Most-used `Optional<T>` methods (complete backend cheat sheet)',
+      },
+      {
+        type: 'table',
+        headers: ['Method', 'What it does', 'Backend idiom'],
+        rows: [
+          ['`Optional.of(v)` / `ofNullable(v)` / `empty()`', 'Creates (`of` throws NPE on `null`!)', 'Wrap nullable legacy/JDBC results with `ofNullable`'],
+          ['`isPresent()` / `isEmpty()` (Java 11+)', 'Checks presence', 'Prefer fluent methods over `if (isPresent()) get()`'],
+          ['`map(fn)` / `flatMap(fn)`', 'Transforms inner value (`flatMap` avoids `Optional<Optional<T>>`)', 'Chaining DTO/lookup transforms safely'],
+          ['`filter(pred)`', 'Keeps value only if predicate holds', '`findUser(id).filter(User::active)`'],
+          ['`orElse(val)` vs `orElseGet(supplier)`', 'Fallback value (**`orElse` always evaluates!**)', 'Always use `orElseGet` when fallback calls DB/helper'],
+          ['`orElseThrow(exSupplier)`', 'Throws custom exception if absent', '`repo.findById(id).orElseThrow(() -> new NotFoundException(id))`'],
+          ['`ifPresent(fn)` / `ifPresentOrElse(fn, empty)`', 'Side-effect if present (or empty, Java 9+)', 'Publish event or log warning'],
+          ['`or(supplier)` / `stream()` (Java 9+)', 'Fallback `Optional` / 0-or-1 element stream', 'Primary cache → DB fallback chain; `flatMap(Optional::stream)`'],
+        ],
+      },
+      {
         type: 'qa',
         title: 'Self-check: Null safety',
         items: [
@@ -186,7 +204,7 @@ public class OptionalRightAndWrong {
       { type: 'heading', id: 'srp-ocp', text: 'SRP (Single Responsibility) & OCP (Open/Closed)' },
       {
         type: 'paragraph',
-        text: '**SRP** (Robert C. Martin): *"A class should have one, and only one, reason to change"* — meaning it serves a single actor or business concern, not just "one tiny method". **OCP**: Software entities should be *open for extension, closed for modification* — add new behavior by introducing a new implementation rather than editing a brittle `if/else` chain.',
+        text: '**Simple definitions:** **SRP** means each class has **one clear job** (don’t mix SQL, PDF, and email in one class). **OCP** means you can **add a new feature by adding a new class** (like `VipDiscount`) instead of editing a giant `if/else` every time.',
       },
       {
         type: 'code',
@@ -331,6 +349,20 @@ final class AlertService {
         variant: 'tip',
         title: 'SOLID is a compass, not a dogma',
         body: 'Over-applying SOLID produces interface explosion (`UserService` + `UserServiceImpl` with only one implementation ever) and indirection nightmares. Balance SOLID with **Command-Query Separation (CQS)** (methods either mutate state or return a query, not both), apply abstraction where change actually hurts, and use constructor injection for I/O boundaries.',
+      },
+      {
+        type: 'subheading',
+        text: 'How SOLID maps directly to a Spring / Java backend',
+      },
+      {
+        type: 'table',
+        headers: ['Layer / Pattern', 'Principle in action', 'Why it pays off'],
+        rows: [
+          ['Controller / Service / Repository', '**SRP**', 'HTTP mapping, business rules, and SQL evolve independently'],
+          ['`List<PaymentHandler>` strategy map', '**OCP**', 'Add a new gateway bean without editing checkout logic'],
+          ['`PaymentGateway` port + `Stripe`/`Fake` adapters', '**DIP + ISP**', 'Unit tests run in milliseconds with zero external calls'],
+          ['Interface return contracts', '**LSP**', 'Callers never need `instanceof` checks for surprise subtypes'],
+        ],
       },
       {
         type: 'qa',

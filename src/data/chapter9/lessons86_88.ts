@@ -11,7 +11,7 @@ export const LESSONS_86_88: Record<string, ChapterLesson> = {
       { type: 'heading', id: 'path-operations', text: 'Path resolution, normalization & relativize' },
       {
         type: 'paragraph',
-        text: '`Path` (created via **`Path.of(...)`** in Java 11+) is **immutable** and OS-independent. Key operations: **`resolve()`** joins child paths (watch out: if the argument is absolute, it **replaces** the base path!), **`normalize()`** strips `.` and `..` lexically (does *not* touch the filesystem or follow symlinks), and **`relativize()`** computes the relative path between two paths (**both** must be relative or **both** absolute, else `IllegalArgumentException`). Also handy: **`Files.isSameFile(p1, p2)`** and **`Files.mismatch(p1, p2)`** (Java 12+, returns byte index of first difference or `-1L`).',
+        text: '**Definition:** **`Path`** (`Path.of("dir", "file.txt")`) represents a file or folder location cleanly across Windows, Mac, and Linux. Use `Files.*` methods to read, write, copy, move, and delete — way better than old `java.io.File`!',
       },
       { type: 'heading', id: 'files-basics-demo', text: 'readString(), writeString(), atomic move & temp files' },
       {
@@ -75,6 +75,23 @@ public class Nio2FilesDemo {
         variant: 'gotcha',
         title: 'Guard user-supplied filenames against Zip Slip / path traversal!',
         body: 'Always defend against inputs like `../../etc/passwd`: compute `Path base = baseDir.toAbsolutePath().normalize(); Path resolved = base.resolve(userInput).normalize();` and verify **`if (!resolved.startsWith(base)) throw new SecurityException(...)`** before reading or writing! For existing files where symlinks could escape `base`, also check **`resolved.toRealPath().startsWith(base.toRealPath())`**. Avoid `deleteOnExit()` on long-running servers — it leaks file paths in memory until JVM shutdown.',
+      },
+      {
+        type: 'subheading',
+        text: 'Most-used `java.nio.file.Files` methods cheat sheet',
+      },
+      {
+        type: 'table',
+        headers: ['Method', 'What it does', 'Note / Since'],
+        rows: [
+          ['`readString(p)` / `writeString(p, s)`', 'Reads/writes entire UTF-8 small file', 'Java 11+ (avoid on multi-GB files!)'],
+          ['`readAllBytes(p)` / `write(p, bytes)`', 'Reads/writes binary small file', 'Use streams for large uploads'],
+          ['`lines(p)` / `newBufferedReader(p)` / `Writer(p)`', 'Lazy UTF-8 streaming I/O', 'Close in `try-with-resources`!'],
+          ['`copy(src, dst, opts...)` / `move(src, dst, opts...)`', 'Copies/renames (supports `ATOMIC_MOVE`)', 'Safe temp-file-then-move writes'],
+          ['`createDirectories(p)` / `createTempFile(...)`', 'Creates dirs idempotently / temp file', 'Clean temp files in `finally`'],
+          ['`exists` / `notExists` / `isRegularFile` / `isDirectory` / `size`', 'Metadata & presence checks', 'Note TOCTOU: handle `IOException` on open anyway'],
+          ['`deleteIfExists(p)` / `mismatch(p1, p2)`', 'Safe delete / first differing byte (`-1L` same)', '`mismatch` Java 12+'],
+        ],
       },
       {
         type: 'qa',
@@ -187,6 +204,12 @@ public class Nio2TraverseDemo {
         body: '`FileSystems.getDefault().newWatchService()` watches **one directory level** (not subdirectories — register each subdir if needed) for `ENTRY_CREATE`, `ENTRY_DELETE`, and `ENTRY_MODIFY`. Always call **`key.reset()`** after processing events or the key stops receiving notifications! On macOS, the default polling implementation can lag seconds behind — and always handle **`OVERFLOW`** events by rescanning the directory.',
       },
       {
+        type: 'callout',
+        variant: 'note',
+        title: 'Backend cloud tip: stateless pods vs local disk watches',
+        body: 'In multi-replica Docker/Kubernetes services, local disk files are ephemeral and unshared across pods. Prefer **object storage (S3/GCS/MinIO)** or **ConfigMaps/env reloads** over `WatchService` for distributed state.',
+      },
+      {
         type: 'qa',
         title: 'Self-check: Directory traversal & WatchService',
         items: [
@@ -230,7 +253,7 @@ public class Nio2TraverseDemo {
       { type: 'heading', id: 'buffer-pointers', text: 'position, limit, capacity, mark & the flip/compact lifecycle' },
       {
         type: 'paragraph',
-        text: 'Every NIO `Buffer` maintains the invariant **`0 <= mark <= position <= limit <= capacity`**. Writing advances `position` toward `limit`. Calling **`flip()`** switches from write mode to read mode (`limit = position; position = 0`). Calling **`compact()`** preserves unread bytes at index 0 for the next write, while **`clear()`** resets pointers without erasing memory.',
+        text: '**Easy mental model:** A **`ByteBuffer`** is a **sliding notepad** with a cursor (`position`) and a stopping line (`limit`). Write into it, call **`flip()`** to switch to reading from the start, and **`clear()`** when you’re done reading.',
       },
       {
         type: 'diagram',
@@ -312,6 +335,21 @@ public class ByteBufferChannelDemo {
         variant: 'tip',
         title: 'Quick rule for ByteBuffer resets',
         body: 'Switching from **write → read**: `flip()`. Re-reading the **same** data from index 0: `rewind()` (leaves `limit` untouched). Switching from **read → write** when you **consumed everything**: `clear()`. Switching from **read → write** while **keeping unread tail bytes**: `compact()`.',
+      },
+      {
+        type: 'subheading',
+        text: 'Most-used `ByteBuffer` methods cheat sheet',
+      },
+      {
+        type: 'table',
+        headers: ['Method', 'What it does', 'Usage'],
+        rows: [
+          ['`allocate(n)` / `allocateDirect(n)` / `wrap(bytes)`', 'Creates heap, off-heap, or array-backed buffer', 'Reuse direct buffers for network I/O'],
+          ['`put(...)` / `get(...)` / `putInt` / `getInt`', 'Writes/reads bytes or typed primitives', 'Binary framing & packet headers'],
+          ['`flip()` / `rewind()` / `clear()` / `compact()`', 'Switches write↔read / resets pointers', 'Core loop state transitions'],
+          ['`hasRemaining()` / `remaining()` / `position()`', 'Checks unread/free space', 'Always loop `while (buf.hasRemaining()) ch.write(buf)`'],
+          ['`order(ByteOrder)` / `slice()` / `asReadOnlyBuffer()`', 'Endianness & zero-copy shared views', 'Protocol parsers (default `BIG_ENDIAN`)'],
+        ],
       },
       {
         type: 'qa',

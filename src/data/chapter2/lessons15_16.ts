@@ -11,7 +11,7 @@ export const LESSONS_15_16: Record<string, ChapterLesson> = {
       { type: 'heading', id: 'static-vs-instance', text: 'Class-level (`static`) vs instance-level members' },
       {
         type: 'paragraph',
-        text: 'An **instance** member belongs to *each individual object* on the Heap. A **`static`** member belongs to the **class itself** (stored once in Metaspace / class metadata area) and is shared across every instance — even when **zero** objects have been created.',
+        text: '**Definition:** **Instance** fields belong to *each object* (every student has their own name). **`static`** fields belong to the *class itself* (one shared school name for everyone — even before any object exists!).',
       },
       {
         type: 'table',
@@ -154,6 +154,13 @@ class Child extends Parent {
         body: 'At program startup, zero objects exist yet, so the JVM must invoke `MyApp.main(args)` directly on the class without calling a constructor. To avoid repeating `Math.PI` or `Assertions.assertEquals`, Java 5+ lets you write `import static java.lang.Math.PI;` — use sparingly so readers still recognize where symbols come from.',
       },
 
+      {
+        type: 'callout',
+        variant: 'tip',
+        title: 'Backend usage: thread-safe lazy init & avoiding static caches',
+        body: 'For lazy singletons without `synchronized` overhead, use the **Initialization-on-Demand Holder idiom** (`private static class Holder { static final Heavy INSTANCE = new Heavy(); }`) — guaranteed thread-safe by JVM class loading! In distributed microservices, **never** store growing data in `static Map` caches (causes OOM leaks & stale state across pods — use **Redis** or bounded **Caffeine**).',
+      },
+
       { type: 'heading', id: 'qa-ch15', text: 'Self-check questions' },
       {
         type: 'qa',
@@ -223,7 +230,7 @@ class Child extends Parent {
       { type: 'heading', id: 'encapsulation-invariants', text: 'Encapsulation is more than getters & setters' },
       {
         type: 'paragraph',
-        text: 'Simply marking fields `private` and blindly generating `getX()` / `setX()` for every field exposes your internal representation anyway. Real **encapsulation** enforces **invariants** (rules that must always remain true) and lets callers invoke *domain operations* rather than micromanaging raw fields.',
+        text: '**Simple rule for encapsulation:** Keep fields **`private`** and expose clear actions (like `withdraw(50)`) instead of raw setters (`setBalance(-999)`). Think of a **vending machine**: you press buttons (`buy()`), you don’t reach inside and grab the cash box!',
       },
       {
         type: 'code',
@@ -316,6 +323,21 @@ public class Dog extends Animal {
         variant: 'note',
         title: 'Tight encapsulation vs JavaBean naming conventions',
         body: 'Legacy frameworks expect **JavaBeans** (`private` fields + `getName()`, `isActive()`, `setName(v)` + public no-arg constructor). Modern domain models prefer **tight encapsulation**: immutable `final` fields, behavior methods (`deposit()`, `lock()`), and concise `record` accessors (`name()`, `active()`) without prefix clutter.',
+      },
+
+      {
+        type: 'subheading',
+        text: 'Backend usage: `Collections.unmodifiableList` vs `List.copyOf` & package layout',
+      },
+      {
+        type: 'table',
+        headers: ['Defensive method / pattern', 'What it does', 'Gotcha / backend choice'],
+        rows: [
+          ['`List.copyOf(list)` (Java 10+)', 'Returns truly immutable **snapshot**', 'Rejects `null` elements; safe even if original mutates later'],
+          ['`Collections.unmodifiableList(list)`', 'Read-only **view** wrapping original list', 'If owner mutates original, callers *still see* the mutation!'],
+          ['**Law of Demeter**', 'Avoid `a.getB().getC().getD()` chains', 'Expose `order.shippingCity()` to prevent tight coupling'],
+          ['**Package by feature**', '`com.app.orders`, `com.app.billing`', 'Keeps helpers package-private; scales better than `services/` + `controllers/`'],
+        ],
       },
 
       { type: 'heading', id: 'qa-ch16', text: 'Self-check questions' },

@@ -11,7 +11,7 @@ export const LESSONS_21_22: Record<string, ChapterLesson> = {
       { type: 'heading', id: 'abstract-basics', text: 'What makes a class or method `abstract`' },
       {
         type: 'paragraph',
-        text: 'An **`abstract class`** represents an incomplete concept that **cannot be instantiated directly** with `new`. It can mix concrete methods (shared code), instance fields (shared state), constructors (called by subclasses via `super(...)`), and **`abstract` methods** (bodyless contracts subclasses must implement).',
+        text: '**Definition:** An **`abstract class`** is a **half-finished blueprint** — you cannot build it directly with `new`, but child classes extend it to fill in the missing pieces while reusing shared fields and helper methods.',
       },
       {
         type: 'code',
@@ -98,6 +98,13 @@ System.out.println(quickNote.export());`,
         body: 'Prefer an **interface** for your public contract (callers stay flexible and can mix multiple capabilities). Combine it with a package-private or optional `abstract` skeletal class (like `List` + `AbstractList`) only when you genuinely share non-trivial state or boilerplate.',
       },
 
+      {
+        type: 'callout',
+        variant: 'note',
+        title: 'Backend usage: avoid bloated `BaseController` / `BaseService` hierarchies',
+        body: 'Abstract classes work well for framework hooks (like Spring’s `OncePerRequestFilter` or `AbstractRoutingDataSource`). In application code, **avoid** deep `BaseService` / `BaseController` superclasses — compose small injected helpers (`Clock`, `Validator`, `AuditLogger`) instead so tests stay tiny and independent.',
+      },
+
       { type: 'heading', id: 'qa-ch21', text: 'Self-check questions' },
       {
         type: 'qa',
@@ -135,7 +142,7 @@ System.out.println(quickNote.export());`,
       { type: 'heading', id: 'interface-contracts', text: 'Interface contracts & implicit modifiers' },
       {
         type: 'paragraph',
-        text: 'An **interface** defines *what* a type can do without dictating *how* it stores state or what superclass it extends. Even when you omit the keywords, `javac` automatically adds implicit modifiers to interface members:',
+        text: '**Definition:** An **`interface`** is a **contract (or job description)**: it lists *what* methods a class must provide, without caring *how* the class stores data. A class can implement **many** interfaces (like a phone being both a `Camera` and a `Clock`).',
       },
       {
         type: 'table',
@@ -261,6 +268,28 @@ interface ReadWritable extends Readable, Writable {
           ['`Runnable`', 'Functional', '`void run()` — task with no result'],
           ['`Serializable` / `Cloneable`', 'Marker (0 methods)', 'Tags class for JDK serialization / `Object.clone()`'],
         ],
+      },
+
+      {
+        type: 'subheading',
+        text: 'Most-used `Comparator` default & static methods (Java 8+)',
+      },
+      {
+        type: 'table',
+        headers: ['Method', 'What it does', 'Backend / sorting usage'],
+        rows: [
+          ['`Comparator.comparing(User::name)`', 'Builds comparator from key extractor', 'Clean API/report sorting without boilerplate'],
+          ['`Comparator.comparingInt` / `Long` / `Double`', 'Primitive-key comparator (zero boxing!)', 'Sorting IDs, prices, durations efficiently'],
+          ['`.thenComparing(User::id)`', 'Default tie-breaker chain', 'Deterministic pagination ordering'],
+          ['`.reversed()`', 'Flips ascending ↔ descending', 'Leaderboard / newest-first queries'],
+          ['`Comparator.nullsLast(comp)`', 'Sorts `null` values safely at the end', 'Optional DB fields without NPE!'],
+        ],
+      },
+      {
+        type: 'callout',
+        variant: 'tip',
+        title: 'Backend hexagonal/clean architecture pattern',
+        body: 'Inject time via **`java.time.Clock`**, randomness via `Supplier<UUID>`, and external APIs via tiny single-purpose interfaces (`SmsSender`, `PaymentGateway`) — makes unit tests 100% deterministic with zero network calls!',
       },
 
       { type: 'heading', id: 'qa-ch22', text: 'Self-check questions' },

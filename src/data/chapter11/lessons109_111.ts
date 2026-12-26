@@ -13,9 +13,9 @@ export const LESSONS_109_111: Record<string, ChapterLesson> = {
         type: 'list',
         ordered: true,
         items: [
-          '**Loading**: Locate `.class` bytes and create a `java.lang.Class<?>` object in the JVM.',
-          '**Linking**: (a) **Verify** bytecode safety (stack depth, type rules), (b) **Prepare** allocate `static` fields with **default values** (`0`, `false`, `null`), (c) **Resolve** replace symbolic references in the constant pool with direct memory references (may be lazy).',
-          '**Initialization (`<clinit>`)**: Run `static` field initializers and `static {}` blocks in source order — executed **once**, strictly synchronized by the JVM!',
+          '**Loading**: Like a librarian pulling a book off the shelf only when asked — the JVM reads the `.class` bytes and creates a `Class` object.',
+          '**Linking**: Check the bytecode is safe to run (**Verify**), set up `static` variables with blank default values like `0`, `false`, or `null` (**Prepare**), and connect references to the real classes they point to (**Resolve**).',
+          '**Initialization**: Run your `static` variable assignments and `static {}` blocks in top-to-bottom order — exactly **once**, thread-safe.',
         ],
       },
       {
@@ -47,7 +47,7 @@ public class ClassLoaderHierarchyDemo {
       { type: 'heading', id: 'custom-classloader-isolation', text: 'Custom ClassLoader isolation & Class.forName()' },
       {
         type: 'paragraph',
-        text: 'To follow standard parent delegation when writing a custom loader, override **`findClass(String name)`** (NOT `loadClass()`). Plugin hosts and servlet containers (Tomcat, OSGi) intentionally override **`loadClass()`** for **child-first isolation** (still delegating `java.*` upward). To load & link a class **without** running its `static {}` initializer (`<clinit>`), pass `false`: **`Class.forName(name, false, loader)`**.',
+        text: 'If you write your own custom ClassLoader and want the normal "ask my parent first" behavior, override `findClass(name)` — not `loadClass()`. Web servers and plugin hosts (like Tomcat) override `loadClass()` so each app can load its own version of a library without fighting others. Need to inspect a class **without** running its `static {}` code yet? Call `Class.forName(name, false, loader)`.',
       },
       { type: 'heading', id: 'class-identity', text: 'Class identity, NoClassDefFoundError vs ClassNotFoundException' },
       {
@@ -59,6 +59,12 @@ public class ClassLoaderHierarchyDemo {
           ['`NoClassDefFoundError`', 'Unchecked `LinkageError` — class existed at **compile time** (or failed `<clinit>` once!) but is missing/unusable at **runtime**'],
           ['`ExceptionInInitializerError`', 'Thrown when a `static {}` block throws an uncaught runtime exception (subsequent uses throw `NoClassDefFoundError`!)'],
         ],
+      },
+      {
+        type: 'callout',
+        variant: 'note',
+        title: 'Backend usage: diagnosing JAR version conflicts',
+        body: 'In Spring Boot microservices, `NoSuchMethodError`, `NoClassDefFoundError`, and `LinkageError` almost always come from **two conflicting versions of a transitive dependency** (e.g., Jackson or Guava). Inspect with **`mvn dependency:tree`** or **`gradle dependencies`** and pin via your BOM (`dependencyManagement`).',
       },
       {
         type: 'qa',
@@ -147,7 +153,22 @@ public class RuntimeMemoryAreasDemo {
       { type: 'heading', id: 'metaspace-vs-permgen', text: 'Why Java 8 replaced PermGen with Metaspace' },
       {
         type: 'paragraph',
-        text: 'Legacy **PermGen** (Java 7 and earlier) was a fixed-size slice of the JVM heap holding class metadata and (until Java 7) interned Strings — causing constant tuning pain. **Java 8+** moved class metadata to native OS memory (**Metaspace**), growing automatically unless capped with `-XX:MaxMetaspaceSize`, while interned Strings and static variables live on the regular **Heap**.',
+        text: 'Old Java (7 and earlier) kept class info inside a fixed-size box called **PermGen** — if it filled up, your app crashed even with free RAM. Java 8 replaced it with **Metaspace**, which lives in normal OS memory and grows automatically unless you cap it with `-XX:MaxMetaspaceSize`. Think of **Metaspace** as the blueprint shelf, the **Heap** as the shared warehouse where objects (and interned Strings!) live, and each thread’s **Stack** as its own private desk.',
+      },
+      {
+        type: 'subheading',
+        text: 'Baseline Docker / Kubernetes JVM memory flags',
+      },
+      {
+        type: 'table',
+        headers: ['Flag', 'What it controls', 'Backend recommendation'],
+        rows: [
+          ['`-XX:MaxRAMPercentage=75.0`', 'Heap limit relative to container cgroup RAM', 'Leaves ~25% headroom for non-heap RSS'],
+          ['`-XX:MaxMetaspaceSize=256m`', 'Caps native class metadata growth', 'Surfaces classloader leaks loudly'],
+          ['`-XX:MaxDirectMemorySize=256m`', 'Caps off-heap Netty/NIO direct buffers', 'Prevents silent container OOMKill (137)'],
+          ['`-XX:+HeapDumpOnOutOfMemoryError`', 'Auto-saves `.hprof` on OOM', 'Pair with `-XX:HeapDumpPath=/dumps`'],
+          ['`-Xlog:gc*:file=...`', 'Unified GC logs (Java 9+)', 'Always enable lightweight GC logging in prod'],
+        ],
       },
       {
         type: 'qa',
@@ -193,7 +214,7 @@ public class RuntimeMemoryAreasDemo {
       { type: 'heading', id: 'header-anatomy', text: 'Mark Word, Klass Pointer & Compact Object Headers' },
       {
         type: 'paragraph',
-        text: 'On 64-bit HotSpot, every heap object starts with a header: the **Mark Word** (identity hash code, GC age, lock state bits) and the **Klass Pointer** (reference to its class metadata in Metaspace), followed by instance fields and **padding** up to a multiple of **8 bytes**.',
+        text: 'Every object in Java carries a small sticky-note **header** before its actual fields. The **Mark Word** tracks its lock state, GC age, and hash code; the **Klass Pointer** points to which class blueprint it belongs to. Java also rounds every object’s total size up to a multiple of **8 bytes** (like packing items into standard-sized shipping boxes).',
       },
       {
         type: 'diagram',
@@ -229,7 +250,7 @@ public class RuntimeMemoryAreasDemo {
         type: 'callout',
         variant: 'gotcha',
         title: 'Jumping from -Xmx31g to -Xmx33g can actually REDUCE usable heap!',
-        body: 'Because every object is **8-byte aligned**, the lowest 3 bits of every object pointer are always `0`. **Compressed OOPs** shifts 32-bit references left by 3 bits (`2^35` bytes = **32 GiB** addressable). Crossing **~32 GB** disables compressed OOPs automatically, doubling every reference from **4 B → 8 B** — meaning a 33 GB heap can hold *fewer* objects than a 31 GB heap! (You can extend the ceiling to ~64 GiB via `-XX:ObjectAlignmentInBytes=16`, at the cost of extra alignment padding per object.)',
+        body: 'Because every object sits on an 8-byte boundary, Java can compress object pointers from **8 bytes down to 4 bytes** (a trick called **Compressed OOPs**), which works up to roughly **32 GB** of heap. Cross ~32 GB and that shortcut turns off — every single reference doubles in size, so a **33 GB** heap can sometimes hold *fewer* objects than a **31 GB** heap! Stay under 32 GB unless you truly need much more RAM.',
       },
       { type: 'heading', id: 'compact-headers-25', text: 'Compact Object Headers (JEP 450 → JEP 519)' },
       {
@@ -240,6 +261,12 @@ public class RuntimeMemoryAreasDemo {
           ['Uncompressed OOPs', 'Default on heaps `> ~32 GB`', '16-byte header, 8-byte references'],
           ['Compact Object Headers (`-XX:+UseCompactObjectHeaders`)', 'Experimental **Java 24** (JEP 450) → **Product opt-in Java 25** (JEP 519; not default yet)', '**8-byte header** (22-bit compressed class ID with 1 KB block addressing packed into the single 64-bit word), 10–20% smaller live heap!'],
         ],
+      },
+      {
+        type: 'callout',
+        variant: 'tip',
+        title: 'Backend takeaway: heap density matters in caches & microservices',
+        body: 'When storing millions of DTOs or cache entries, prefer primitive fields (`long` vs `Long`), compact `record`s, and staying **below the ~32 GB Compressed OOPs ceiling** — or enabling **`-XX:+UseCompactObjectHeaders`** on Java 25 LTS to cut object header overhead by 33%!',
       },
       {
         type: 'qa',

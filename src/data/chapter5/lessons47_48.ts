@@ -11,7 +11,7 @@ export const LESSONS_47_48: Record<string, ChapterLesson> = {
       { type: 'heading', id: 'throwable-tree', text: 'The Throwable hierarchy: Error vs Exception vs RuntimeException' },
       {
         type: 'paragraph',
-        text: 'Only instances of **`java.lang.Throwable`** (and its subclasses) can be thrown with `throw` or caught with `catch`. At compile time (JLS §11.1.1), **checked** exceptions are `Throwable`, `Exception`, and their subclasses *excluding* `Error`, `RuntimeException`, and their subclasses. Everything under `Error` (including `VirtualMachineError`, `LinkageError`, `AssertionError`) and `RuntimeException` is **unchecked**.',
+        text: '**Simple mental model:** Everything Java can `throw` comes from `Throwable`, split into two branches: **`Error`** = serious JVM problems (out of memory, don’t catch!). **`Exception`** = problems your app can handle — **checked** (Java forces you to catch or declare, like `IOException`) vs **unchecked / `RuntimeException`** (bugs & domain rules, like `NullPointerException`).',
       },
       {
         type: 'diagram',
@@ -101,6 +101,21 @@ export const LESSONS_47_48: Record<string, ChapterLesson> = {
         body: 'HotSpot C2 enables **`-XX:+OmitStackTraceInFastThrow`** by default: when one of **5 implicit JVM exceptions** (`NullPointerException`, `ArithmeticException`, `ArrayIndexOutOfBoundsException`, `ArrayStoreException`, `ClassCastException`) fires repeatedly at the same JIT-compiled site (not explicit `throw new`), HotSpot throws a pre-allocated instance with **no stack trace AND no Helpful NPE message**! Pass **`-XX:-OmitStackTraceInFastThrow`** when debugging mysterious empty traces — or search earlier logs for the *first* occurrence.',
       },
       {
+        type: 'subheading',
+        text: 'Most-used `Throwable` methods cheat sheet',
+      },
+      {
+        type: 'table',
+        headers: ['Method', 'What it does', 'Backend / debugging usage'],
+        rows: [
+          ['`getMessage()` / `toString()`', 'Detail text / `ClassName: message`', 'Structured error responses & log context'],
+          ['`getCause()` / `initCause(t)`', 'Underlying root exception / sets once', 'Unwrapping `SQLException` / `InvocationTargetException`'],
+          ['`getSuppressed()` / `addSuppressed(t)`', 'Close/secondary exceptions (TWR)', 'Preventing lost cleanup errors'],
+          ['`getStackTrace()` / `printStackTrace(pw)`', '`StackTraceElement[]` / formatted trace', 'Capturing trace safely in tests/adapters (use SLF4J in prod!)'],
+          ['`fillInStackTrace()`', 'Recaptures stack frames (expensive!)', 'Avoid calling on rethrow — destroys original throw site'],
+        ],
+      },
+      {
         type: 'qa',
         title: 'Self-check: Throwable & exception hierarchy',
         items: [
@@ -145,7 +160,7 @@ export const LESSONS_47_48: Record<string, ChapterLesson> = {
       { type: 'heading', id: 'execution-flow', text: 'try / catch / finally execution guarantees & traps' },
       {
         type: 'paragraph',
-        text: 'A `try` block must be followed by at least one `catch`, a `finally`, or both (except `try-with-resources`, which can stand alone). Variables declared inside `try` are **out of scope** in `catch` and `finally`, and a `catch` parameter cannot shadow an enclosing local variable. When an exception is thrown inside `try`, the JVM tests `catch` clauses **top to bottom** and executes only the **first** matching block. `finally` runs whether `try` completes normally, hits `return`/`break`/`continue`, or throws.',
+        text: '**Definition:** **`try`** runs risky code, **`catch`** handles the error (most specific error first!), and **`finally`** *always* runs afterward for cleanup — whether things succeeded or failed.',
       },
       {
         type: 'diagram',
@@ -263,6 +278,12 @@ public class MultiCatchAndOrdering {
           '**`e.printStackTrace()` in production**: Writes raw unsynchronized text straight to `stderr` with no timestamps, levels, or trace IDs — always use a logger (`SLF4J`).',
           '**Unreachable `catch` for checked exceptions**: Declaring `catch (IOException e)` when nothing inside `try` can throw `IOException` is a **compile error** (except `Exception`, `Throwable`, and unchecked types — JLS §11.2.3).',
         ],
+      },
+      {
+        type: 'callout',
+        variant: 'gotcha',
+        title: 'Backend Spring trap: `@Transactional` rollback rules!',
+        body: 'By default, Spring **`@Transactional`** rolls back **only on unchecked exceptions** (`RuntimeException` and `Error`). If a method throws a **checked exception** (`IOException`, custom checked `PaymentException`), Spring **COMMITS** the partial DB writes unless you specify **`@Transactional(rollbackFor = Exception.class)`** — and remember, catching an exception inside the method without rethrowing also prevents rollback!',
       },
       {
         type: 'qa',

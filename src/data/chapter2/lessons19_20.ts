@@ -11,7 +11,7 @@ export const LESSONS_19_20: Record<string, ChapterLesson> = {
       { type: 'heading', id: 'dynamic-dispatch-model', text: 'Compile-time type vs runtime object (dynamic dispatch)' },
       {
         type: 'paragraph',
-        text: '**Polymorphism** lets one reference type (`Shape`) refer to any compatible subtype object (`Circle`, `Rectangle`, `Triangle`). At **compile time**, `javac` checks that the method exists on the **declared variable type** (`Shape`). At **runtime**, the JVM invokes the overridden version belonging to the **actual object on the Heap** — called **dynamic dispatch**.',
+        text: '**Definition:** **Polymorphism** means **one command, different behavior depending on the actual object**. Think of pressing **Play** on a remote: it plays a song on a speaker, a movie on a TV, or a game on a console! In Java, the variable type (`Shape`) is checked at compile time, while the **real object** (`Circle` vs `Rectangle`) decides which `area()` runs.',
       },
       {
         type: 'diagram',
@@ -143,6 +143,27 @@ class DogShelter extends Shelter {
 Dog myDog = new DogShelter().adopt(); // no cast required`,
       },
 
+      {
+        type: 'subheading',
+        text: 'Most-used runtime type methods (`Class<?>` & Strategy registry)',
+      },
+      {
+        type: 'table',
+        headers: ['Method', 'What it does', 'Backend / framework usage'],
+        rows: [
+          ['`obj.getClass()`', 'Exact runtime `Class<?>` of object', 'Logging, serialization, exact-type checks'],
+          ['`cls.isInstance(obj)`', 'Dynamic `instanceof` (returns `false` for `null`)', 'Plugin/validator registries matching types at runtime'],
+          ['`Parent.class.isAssignableFrom(cls)`', 'Checks if `cls` extends/implements `Parent`', 'Scanning Spring beans or SPI implementations'],
+          ['`cls.cast(obj)`', 'Casts dynamically (throws `ClassCastException` on mismatch)', 'Generic helper pipelines returning `T`'],
+        ],
+      },
+      {
+        type: 'callout',
+        variant: 'tip',
+        title: 'Backend pattern: `Map<String, Handler>` beats giant `if/else`',
+        body: 'In Spring Boot, inject `List<PaymentProcessor>` into a service constructor and index them into a `Map<String, PaymentProcessor>` by type key — dispatching `handlers.get(method).charge(req)` uses polymorphism with **zero `switch`/edit churn** when adding a new gateway!',
+      },
+
       { type: 'heading', id: 'qa-ch19', text: 'Self-check questions' },
       {
         type: 'qa',
@@ -181,7 +202,7 @@ Dog myDog = new DogShelter().adopt(); // no cast required`,
       { type: 'heading', id: 'override-contract', text: 'The `@Override` annotation & exact signature rules' },
       {
         type: 'paragraph',
-        text: 'Always place **`@Override`** on every method intended to override a superclass method or implement an interface method. It costs zero runtime overhead and turns accidental **typos or wrong parameter lists** (which would silently create an *overload* instead of an override!) into immediate compile errors.',
+        text: '**Definition:** **`@Override`** is a safety label telling Java: *"I mean to replace the parent’s method."* If you accidentally mistype the name or parameter type, Java catches the bug right away instead of silently creating a brand-new method.',
       },
       {
         type: 'code',
@@ -276,6 +297,13 @@ System.out.println(ref.label()); // Prints "Sub instance" (runtime object!)`,
         variant: 'note',
         title: 'Synthetic bridge methods & field hiding',
         body: 'When you override a method with a **covariant return type** or implement a generic interface, `javac` secretly emits a synthetic **bridge method** in bytecode to keep JVM signatures compatible. Also remember: **fields are hidden, never overridden** — `((Base) new Sub()).x` always reads `Base.x`.',
+      },
+
+      {
+        type: 'callout',
+        variant: 'gotcha',
+        title: 'Huge Spring Boot gotcha: `final`, `private` & self-calls break proxies!',
+        body: 'Spring implements **`@Transactional`**, **`@Cacheable`**, and **`@Async`** by wrapping your bean in a **subclass/interface proxy that overrides methods**! If a method is **`private`**, **`static`**, **`final`**, or called internally as **`this.saveOrder()`**, the call **bypasses the proxy completely** and annotations silently do NOTHING. Put annotated methods on `public` non-final beans invoked from another bean.',
       },
 
       { type: 'heading', id: 'qa-ch20', text: 'Self-check questions' },

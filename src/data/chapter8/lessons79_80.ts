@@ -11,7 +11,7 @@ export const LESSONS_79_80: Record<string, ChapterLesson> = {
       { type: 'heading', id: 'reduce-forms', text: 'The 3 forms of reduce() & identity/associativity rules' },
       {
         type: 'paragraph',
-        text: '`reduce()` folds a stream into a single immutable value using an **associative** accumulator (and combiner for parallel streams). The 3-arg combiner must satisfy **`combiner.apply(u, accumulator.apply(identity, t)) == accumulator.apply(u, t)`** — watch out, because the combiner is **never invoked on sequential streams**, so buggy combiners pass unit tests and fail only in parallel! For **mutable** containers (`List`, `StringBuilder`, `Map`), **always use `collect()` instead of `reduce()`** — mutating a shared container inside `reduce()` breaks parallelism and causes races!',
+        text: '**Definition:** **`reduce()`** combines a whole stream down into **one single value** (like summing numbers with `0` + `+`). **Rule:** use `reduce()` for simple math/values, and **`collect()`** when building a `List`, `Set`, `Map`, or `String`!',
       },
       { type: 'heading', id: 'reduce-examples', text: '1-arg, 2-arg & 3-arg reduce() in action' },
       {
@@ -63,6 +63,12 @@ public class TerminalOpsDemo {
         variant: 'gotcha',
         title: 'Using a non-identity seed like 10 in parallel reduce() multiplies the bug!',
         body: 'In `Stream.of(1, 2, 3).parallel().reduce(10, Integer::sum)`, **every parallel chunk/subtask starts with `10`** (e.g., 3 single-element splits produce `10+1 + 10+2 + 10+3 = 36`, though the exact wrong value varies with splitting!) instead of `16`! The identity **must** satisfy `accumulator(identity, x) == x` for all `x` (`0` for `+`, `1` for `*`, `""` for concat). Also note `min`/`max`/`findFirst` throw `NullPointerException` if the winning element is `null`!',
+      },
+      {
+        type: 'callout',
+        variant: 'tip',
+        title: 'Backend usage: summing `BigDecimal` & safe `findFirst()`',
+        body: 'Exact money total: `items.stream().map(Item::lineTotal).reduce(BigDecimal.ZERO, BigDecimal::add)`. Authorization check: `roles.stream().anyMatch(allowed::contains)`. Single lookup returning 404: `.findFirst().orElseThrow(() -> new NotFoundException(...))`.',
       },
       {
         type: 'qa',
@@ -206,6 +212,24 @@ public class CustomCollectorDemo {
         variant: 'gotcha',
         title: 'Collectors.toMap() throws NullPointerException on null VALUES!',
         body: 'Even though `HashMap` supports `null` values, `Collectors.toMap()` internally calls `Objects.requireNonNull(value)` inside `map.merge()` — throwing `NullPointerException` on `null`! Also note `groupingBy()` throws `NPE` on `null` keys. If nulls are possible, use `stream.forEach` or `collect(HashMap::new, (m, u) -> m.put(u.id(), u.val()), HashMap::putAll)`.',
+      },
+      {
+        type: 'subheading',
+        text: 'Most-used `Collectors` cheat sheet',
+      },
+      {
+        type: 'table',
+        headers: ['Collector', 'Return type', 'Backend usage'],
+        rows: [
+          ['`toList()` / `toSet()` / `toUnmodifiableList()`', '`List` / `Set`', 'Prefer `stream.toList()` (J16+) for immutable null-safe lists'],
+          ['`toMap(k, v[, merge, mapFactory])`', '`Map<K, V>`', 'Indexing DB rows by ID (always supply merge on possible dups!)'],
+          ['`groupingBy(fn[, downstream])`', '`Map<K, ...>`', 'Aggregating orders by status / user / day'],
+          ['`partitioningBy(pred[, downstream])`', '`Map<Boolean, ...>`', 'Splitting valid vs invalid batch items'],
+          ['`joining(delim[, pre, suf])`', '`String`', 'CSV lines, log summaries, error lists'],
+          ['`counting()` / `summingLong()` / `averagingDouble()`', '`Long` / `Double`', 'Downstream metrics inside `groupingBy`'],
+          ['`mapping` / `filtering` / `flatMapping`', 'Downstream adapter', 'Nested projections keeping empty buckets'],
+          ['`teeing(c1, c2, merger)` / `collectingAndThen`', 'Combined / transformed', 'Dual-aggregation single pass (e.g. page rows + total)'],
+        ],
       },
       {
         type: 'qa',

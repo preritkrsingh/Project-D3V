@@ -76,6 +76,12 @@ public class SpecialMapsDemo {
         ],
       },
       {
+        type: 'callout',
+        variant: 'tip',
+        title: 'Backend usage: `TreeMap` range lookups & `EnumMap` dispatch',
+        body: '**`TreeMap.floorEntry(x)`** solves tiered pricing, tax brackets, feature-rollout buckets, and IP-range lookups in O(log n) — zero linear `if/else` chains! **`EnumMap<OrderStatus, Handler>`** is the fastest, cleanest state-handler registry.',
+      },
+      {
         type: 'qa',
         title: 'Self-check: TreeMap, EnumMap & WeakHashMap',
         items: [
@@ -176,6 +182,12 @@ public class ComparatorComposition {
         ],
       },
       {
+        type: 'callout',
+        variant: 'tip',
+        title: 'Backend usage: allowlist dynamic `?sort=` keys & add tie-breakers',
+        body: 'Never pass user query params straight into reflection or SQL `ORDER BY`! Map allowed sort keys via **`Map<String, Comparator<Dto>>`** (or SQL allowlist), and always append a deterministic tie-breaker (`.thenComparingLong(Dto::id)`) so pagination never duplicates or skips rows.',
+      },
+      {
         type: 'qa',
         title: 'Self-check: Sorting & comparators',
         items: [
@@ -219,7 +231,7 @@ public class ComparatorComposition {
       { type: 'heading', id: 'sequenced-collections', text: 'SequencedCollection, SequencedSet & SequencedMap (Java 21, JEP 431)' },
       {
         type: 'paragraph',
-        text: 'Before Java 21, getting the last element meant `list.get(list.size() - 1)`, `deque.getLast()`, `sortedSet.last()`, or a manual loop on `LinkedHashSet`! **Java 21 (JEP 431)** introduced three cohesive interfaces — **`SequencedCollection`**, **`SequencedSet`**, and **`SequencedMap`** — adding `getFirst()`, `getLast()`, `addFirst()`, `addLast()`, `removeFirst()`, `removeLast()`, and a zero-copy live **`reversed()`** view!',
+        text: '**Simple idea (Java 21+):** Before Java 21, every collection had a *different* way to grab the first or last item. **`SequencedCollection`**, **`SequencedSet`**, and **`SequencedMap`** give them all the same clean methods: **`getFirst()`**, **`getLast()`**, and **`reversed()`**!',
       },
       {
         type: 'code',
@@ -285,6 +297,23 @@ public class SequencedAndImmutable {
         variant: 'note',
         title: 'Decoding negative Collections.binarySearch() return values',
         body: 'If the key is missing, `binarySearch()` returns **`-(insertionPoint) - 1`** (always negative — so `0` unambiguously means *found at index 0*!). Recover the insertion point via `int insertAt = -res - 1;` (or `~res`). Also keep handy: `Collections.disjoint(a, b)`, `Collections.frequency(c, o)`, `Collections.nCopies(n, val)`, and `Collections.singletonList(x)` (allows `null`, unlike `List.of(x)`).',
+      },
+      {
+        type: 'subheading',
+        text: 'Most-used `java.util.Collections` utility methods',
+      },
+      {
+        type: 'table',
+        headers: ['Method', 'What it does', 'Note / Usage'],
+        rows: [
+          ['`sort(list[, cmp])` / `reverse(list)` / `shuffle(list[, rng])`', 'In-place ordering / randomizing', 'Java 21+ `shuffle` accepts `RandomGenerator`'],
+          ['`swap(list, i, j)` / `rotate(list, d)` / `fill(list, v)`', 'Positional list helpers', 'Cleaner & safer than manual index loops'],
+          ['`min(c[, cmp])` / `max(c[, cmp])`', 'Single-pass extreme element', 'Throws `NoSuchElementException` if empty'],
+          ['`frequency(c, o)` / `disjoint(a, b)`', 'Counts occurrences / checks zero overlap', 'Fast overlap check for role/tag sets'],
+          ['`binarySearch(sorted, key[, cmp])`', 'O(log n) lookup', 'Miss = `-(insertionPoint) - 1` (`~res`)'],
+          ['`emptyList/Set/Map()` / `singletonList/Map()` / `nCopies(n, v)`', 'Lightweight immutable helpers', 'Zero/minimal allocation defaults'],
+          ['`unmodifiable*` / `synchronized*` / `checked*`', 'Live views / mutex / runtime type guard', 'Prefer `List.copyOf()` for defensive snapshots'],
+        ],
       },
       {
         type: 'qa',

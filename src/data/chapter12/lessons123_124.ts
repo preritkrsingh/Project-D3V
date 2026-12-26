@@ -11,7 +11,7 @@ export const LESSONS_123_124: Record<string, ChapterLesson> = {
       { type: 'heading', id: 'apt-lifecycle', text: 'javac Annotation Processor (APT) multi-round lifecycle' },
       {
         type: 'paragraph',
-        text: 'A compile-time **`Processor`** (extending `AbstractProcessor`) runs inside `javac` in **multiple rounds**. In each round, it receives annotated `Element`s via `process(Set<? extends TypeElement>, RoundEnvironment)`, emits new `.java` source files via **`Filer`**, or reports compile errors via **`Messager`**. If Round 1 generates new annotated sources, `javac` runs Round 2 — continuing until no new files are generated, followed by one final cleanup round where **`roundEnv.processingOver() == true`**. Register processors in `META-INF/services/javax.annotation.processing.Processor` and invoke via `javac -processor ...` (**JDK 23+** disables implicit classpath annotation processing unless `-proc:full` or `-processor` is passed!).',
+        text: 'Think of an **Annotation Processor (APT)** as a helper that writes boring boilerplate Java code **while your project is compiling** (MapStruct uses this to generate fast DTO mappers!). It runs inside `javac` in rounds: inspect annotated classes, generate new `.java` files with `Filer`, or report errors with `Messager`. If Round 1 creates new annotated files, `javac` runs Round 2 until nothing new is generated, then finishes with `roundEnv.processingOver() == true`. (On Java 23+, pass `-proc:full` or `-processor` explicitly.)',
       },
       { type: 'heading', id: 'apt-vs-reflection', text: 'Compile-time APT vs runtime reflection' },
       {
@@ -85,6 +85,12 @@ public class ServiceLoaderSpiDemo {
         variant: 'tip',
         title: 'Use ServiceLoader.stream() (Java 9+) to filter providers BEFORE instantiating them!',
         body: 'In classic classpath apps, list provider class names in **`META-INF/services/<fqcn>`**. In **JPMS modules** (Java 9+), declare **`uses MySpi;`** on the consumer and **`provides MySpi with MyImpl;`** on the provider! Java 9+ `loader.stream()` yields lazy `ServiceLoader.Provider<S>` handles so you can inspect `p.type()` (or annotations) without instantiating unused plugins.',
+      },
+      {
+        type: 'callout',
+        variant: 'note',
+        title: 'Backend usage: MapStruct & automatic SPI wiring',
+        body: '**MapStruct** uses APT to generate plain getter/setter DTO↔Entity mappers at compile time (zero reflection, blazing fast!). Meanwhile, **SLF4J 2.x**, **JDBC drivers**, and **Spring’s `META-INF/spring/...imports`** rely on `ServiceLoader`/SPI discovery to plug implementations in automatically.',
       },
       {
         type: 'qa',
@@ -200,7 +206,13 @@ public class ClassFileApiDemo {
         type: 'callout',
         variant: 'gotcha',
         title: 'Self-invocation, equals/hashCode/toString & InvocationTargetException!',
-        body: 'When a proxied bean calls `this.otherMethod()` internally, the call stays inside the target object and **completely bypasses the proxy’s `InvocationHandler`** (classic Spring `@Transactional`/`@Cacheable` bug!). Note also that `equals`, `hashCode`, and `toString` route through `InvocationHandler.invoke()`, and `method.invoke()` wraps target exceptions in **`InvocationTargetException`** (unwrap `ex.getCause()`, else checked exceptions surface as `UndeclaredThrowableException`). In **Java 16+**, use **`InvocationHandler.invokeDefault(proxy, method, args)`** for interface `default` methods!',
+        body: 'Think of a **Dynamic Proxy** like a receptionist standing in front of your real object, running extra logic (logging, transactions) before forwarding the call. **Big Spring trap:** if a method inside the real object calls `this.otherMethod()`, it walks straight past the receptionist — so `@Transactional` or `@Cacheable` silently stops firing! Also remember `equals`, `hashCode`, and `toString` go through the proxy handler too, and use `InvocationHandler.invokeDefault(...)` to call interface `default` methods.',
+      },
+      {
+        type: 'callout',
+        variant: 'note',
+        title: 'Backend magic explained: Spring Data repositories!',
+        body: 'Ever wondered how `interface OrderRepository extends JpaRepository<Order, Long>` works with **zero implementation class**? Spring generates a **JDK Dynamic Proxy** at startup that intercepts `findByEmail(...)` and routes it straight to the generated SQL query!',
       },
       {
         type: 'qa',

@@ -11,7 +11,7 @@ export const LESSONS_36_37: Record<string, ChapterLesson> = {
       { type: 'heading', id: 'immutability-benefits', text: 'Why String is final & immutable' },
       {
         type: 'paragraph',
-        text: '`java.lang.String` is declared `public final class String` implementing `Serializable`, `Comparable<String>`, `CharSequence`, plus `Constable` and `ConstantDesc` (Java 12+). Its internal fields (`private final byte[] value`, `private final byte coder`, `private int hash`, `private boolean hashIsZero`) are never exposed mutably after construction.',
+        text: '**Definition:** A **`String`** is **immutable** — once created, its text **never changes**. Calling `s.toUpperCase()` gives you a *brand-new* `String`, leaving `s` untouched. Think of printing text on a card: you can make a new card, never erase the old one.',
       },
       {
         type: 'list',
@@ -32,7 +32,7 @@ export const LESSONS_36_37: Record<string, ChapterLesson> = {
       { type: 'heading', id: 'constant-pool', text: 'The String Constant Pool & == vs equals()' },
       {
         type: 'paragraph',
-        text: 'To avoid allocating duplicate objects for identical literals, HotSpot maintains the **String Constant Pool** (also called the `StringTable`) — a hash table of canonical `String` references. Since **Java 7**, the pool moved from PermGen onto the main **Heap**, so unreferenced interned strings are eligible for garbage collection just like regular objects.',
+        text: '**Simple idea:** Java keeps a **shared word shelf** (**String Pool**) in memory so identical text like `"GET"` is only stored once. Two literals share the same card, while `new String("GET")` forces an extra duplicate copy — so always compare text with **`.equals()`**, never `==`!',
       },
       {
         type: 'diagram',
@@ -92,7 +92,7 @@ export const LESSONS_36_37: Record<string, ChapterLesson> = {
       { type: 'heading', id: 'compact-strings', text: 'Compact Strings, memory math & code points' },
       {
         type: 'paragraph',
-        text: 'Before Java 9, every `String` stored a `char[]` (2 bytes per character), wasting half the Heap for ASCII and Western European text. **Java 9 Compact Strings** (enabled by default; disable with `-XX:-CompactStrings`) replaced `char[]` with `byte[] value` plus a 1-byte `coder` flag: `LATIN1` (`0`, 1 byte/char for `U+0000..U+00FF`) or `UTF16` (`1`, 2 bytes/char if *any* character exceeds `0xFF`). On a 64-bit JVM with CompressedOops, `"hello"` takes **48 bytes** (24 B `String` object + 24 B `byte[5]` array) vs **56 bytes** in Java 8; a 100-char ASCII string drops from **240 B** to **144 B** (and opt-in `-XX:+UseCompactObjectHeaders` — JEP 450 in Java 24, product flag JEP 519 in Java 25 — shrinks that 100-char string further to **136 B**, while `"hello"` stays **48 B** due to 8-byte alignment).',
+        text: '**Simple idea (Compact Strings, Java 9+):** English text only needs **1 byte per character**, while emoji and symbols need **2 bytes**. Java automatically picks the smaller size behind the scenes — cutting String memory almost in half!',
       },
       {
         type: 'table',
@@ -119,7 +119,7 @@ export const LESSONS_36_37: Record<string, ChapterLesson> = {
       { type: 'heading', id: 'intern-tradeoffs', text: 'intern() trade-offs & String Deduplication' },
       {
         type: 'paragraph',
-        text: 'Calling `s.intern()` looks up `s` in HotSpot’s native `StringTable`. Prior to JDK 11, it was a fixed-bucket-size table (`1009` buckets in JDK 6; `60013` starting in JDK 7u40, `JDK-8006300`) where unbounded `intern()` caused long hash chains. Since **JDK 11** (`JDK-8195097`), `StringTable` is a **dynamically resizable concurrent hash table** (default initial size `65536` on 64-bit / `1024` on 32-bit, tunable via `-XX:StringTableSize`). Even so, calling `intern()` on unbounded user input (UUIDs, request IDs, URLs) wastes native table entry memory, CPU contention, and GC cleanup work — save it for small, bounded vocabularies.',
+        text: 'Calling `s.intern()` puts a String into the shared String Pool. **Rule of thumb:** only call it on a **small, fixed set of words** (like HTTP methods or status names) — never on random user IDs or URLs, which waste pool memory.',
       },
       {
         type: 'table',
@@ -135,6 +135,22 @@ export const LESSONS_36_37: Record<string, ChapterLesson> = {
         variant: 'modern',
         title: 'Historical substring() memory leak & contentEquals()',
         body: 'Prior to Java 7u6, `bigString.substring(0, 2)` shared the huge parent `char[]` with offset/count fields, retaining megabytes accidentally. Modern JDKs copy only the slice (Java 7u6–8 copied `char[]`; Java 9+ copies `byte[]`), taking O(slice length) time — while `substring(0, s.length())` returns `this` in O(1) and empty slices return `""`. Also use `str.contentEquals(sb)` to compare a `String` directly to a `StringBuilder` without allocating `sb.toString()`.',
+      },
+      {
+        type: 'subheading',
+        text: 'Most-used `String` inspection & slicing methods',
+      },
+      {
+        type: 'table',
+        headers: ['Method', 'What it does', 'Backend / API usage'],
+        rows: [
+          ['`equals` / `equalsIgnoreCase` / `contentEquals`', 'Content equality (`contentEquals` avoids `sb.toString()`)', 'Comparing headers, roles, tokens'],
+          ['`compareTo` / `compareToIgnoreCase`', 'Lexicographic UTF-16 order', 'Sorting keys & deterministic output'],
+          ['`startsWith` / `endsWith` / `contains`', 'Literal prefix/suffix/substring test (no regex!)', 'Path checks (`path.startsWith("/api/")`), MIME checks'],
+          ['`indexOf` / `lastIndexOf`', 'First/last match index (`-1` if absent)', 'Fast parsing without regex overhead'],
+          ['`substring(begin[, end])`', 'Slice `[begin, end)` (copies slice bytes)', 'Extracting prefixes/extensions safely after bounds check'],
+          ['`isEmpty()` / `isBlank()` / `length()`', 'Empty (`0`), whitespace-only (J11+), UTF-16 unit count', 'Request validation (check `null` first!)'],
+        ],
       },
       {
         type: 'qa',
@@ -244,7 +260,7 @@ public class ModernStringOps {
       { type: 'heading', id: 'regex-vs-literal-trap', text: 'Literal vs regex traps: replace, replaceAll, split & valueOf' },
       {
         type: 'paragraph',
-        text: 'One of Java’s most notorious API footguns is inconsistent regex usage on `String`. `replace(CharSequence, CharSequence)` treats arguments as **plain literals**, whereas `replaceAll(String, String)`, `replaceFirst`, and `split(String)` interpret their first argument as a **regular expression** (and `replaceAll`/`replaceFirst` also treat `$` and `\\` as special backreferences in the replacement string!).',
+        text: 'Big trap: **`replace()`** treats text literally, while **`replaceAll()`** and **`split()`** treat it as a **regex**! So `"1.2.3".replace(".", "-")` gives `"1-2-3"`, while `"1.2.3".replaceAll(".", "-")` gives `"-----"` because `.` means "any character" in regex.',
       },
       {
         type: 'code',
@@ -368,6 +384,12 @@ public class LocaleSafeFormatting {
         variant: 'note',
         title: 'Collator sorting, toCharArray() copy & MessageFormat',
         body: 'For user-facing alphabetical sorting (contacts, directories), do **not** use `String.compareTo()` (raw UTF-16 order puts `"Z"` before `"a"` and `"é"` after `"z"`) — use `java.text.Collator.getInstance(locale)`. For plural/localized UI templates, prefer `java.text.MessageFormat` (not thread-safe!) or ICU4J over `String.format()`. Also note `toCharArray()` always allocates a fresh defensive copy.',
+      },
+      {
+        type: 'callout',
+        variant: 'tip',
+        title: 'Backend usage: canonicalizing inputs before DB/cache lookup',
+        body: 'Normalize user emails/slugs consistently at the service boundary: **`email.strip().toLowerCase(Locale.ROOT)`** (plus `Normalizer.Form.NFC` for international usernames) so `" Alice@Ex.com "` and `"alice@ex.com"` map to the same DB unique constraint and Redis cache key.',
       },
       {
         type: 'qa',

@@ -51,7 +51,7 @@ System.out.println(x); // 5!`,
       { type: 'heading', id: 'relational-and-equality', text: 'Relational operators & `==` vs `.equals()`' },
       {
         type: 'paragraph',
-        text: 'Relational operators (`<`, `<=`, `>`, `>=`) work only on numeric primitives (never `boolean` or `String`). Equality (`==`, `!=`) works on **all** types — but compares **raw values** for primitives and **memory addresses (object identity)** for reference types!',
+        text: '**Definition:** **`==`** checks if two boxes hold the exact same value. For **primitives**, that compares numbers (`5 == 5` is `true`). For **objects like `String`**, it compares **memory addresses** — so always use **`.equals()`** to compare text or object contents!',
       },
       {
         type: 'code',
@@ -75,7 +75,7 @@ System.out.println("admin".equals(userInput)); // false (safe!)
       { type: 'heading', id: 'logical-short-circuit', text: 'Logical operators & short-circuit evaluation' },
       {
         type: 'paragraph',
-        text: 'Conditional operators **`&&`** (AND) and **`||`** (OR) **short-circuit**: they skip evaluating the right-hand side as soon as the final boolean answer is already known. Single **`&`** and **`|`** (when applied to booleans) evaluate **both** sides unconditionally — rarely what you want.',
+        text: '**Short-circuiting** means Java stops checking as soon as the answer is obvious: in `A && B`, if `A` is already `false`, Java skips `B` completely. That keeps guard checks like `user != null && user.isActive()` from crashing!',
       },
       {
         type: 'code',
@@ -202,6 +202,22 @@ System.out.println(result.getClass());  // class java.lang.Double`,
         body: 'In production code, **`a + b << 1`** binds as `(a + b) << 1` — and **`flags & MASK == 0`** actually fails to compile because **`==` binds tighter than `&`!** Always add explicit parentheses: `(flags & MASK) == 0`.',
       },
 
+      {
+        type: 'subheading',
+        text: 'Most-used comparison & bit methods in backend / DSA code',
+      },
+      {
+        type: 'table',
+        headers: ['Method', 'What it does', 'Usage'],
+        rows: [
+          ['`Objects.equals(a, b)`', 'Null-safe equality (`true` if both `null`)', 'Comparing nullable DTO/entity fields & `equals()`'],
+          ['`Objects.isNull(x)` / `Objects.nonNull(x)`', 'Null check predicates', 'Clean method refs: `list.stream().filter(Objects::nonNull)`'],
+          ['`Math.floorDiv(a, b)` / `Math.floorMod(a, b)`', 'True mathematical division/modulo', 'Circular buffers, wraparound indexes, shard buckets'],
+          ['`Integer.bitCount(n)` / `Long.bitCount(n)`', 'Counts `1` bits in binary', 'Bitmask permission counts, DP bitsets'],
+          ['`Integer.numberOfTrailingZeros(n)`', 'Index of lowest set bit', 'Power-of-2 checks, Fenwick trees, allocators'],
+        ],
+      },
+
       { type: 'heading', id: 'self-check-ch7', text: 'Self-check questions' },
       {
         type: 'qa',
@@ -325,7 +341,7 @@ switch (day) {
       { type: 'heading', id: 'modern-switch-expressions', text: 'Modern arrow `switch` expressions (Java 14+)' },
       {
         type: 'paragraph',
-        text: 'Java 14 transformed `switch` from an error-prone statement into a clean, **expression-oriented** construct using **`->`**. It gives you **four major wins simultaneously**:',
+        text: '**Definition:** `switch` picks one branch based on a single value. Modern arrow syntax (**`->`**, Java 14+) fixes the old `switch` bugs: **no accidental fall-through**, **no `break` spam**, and it can **return a value directly**!',
       },
       {
         type: 'list',
@@ -399,6 +415,22 @@ String kind = switch (today) {
         variant: 'modern',
         title: 'Where this leads in Part 3',
         body: 'In **Part 3 · Modern Type System**, Java 21+ extends this exact `switch` syntax with **type patterns**, **`when` guards**, **`case null`**, and **record deconstruction** — turning `switch` into one of Java’s strongest tools for modeling domain logic.',
+      },
+
+      {
+        type: 'code',
+        title: 'Backend usage: mapping domain status enums to HTTP responses',
+        language: 'java',
+        code: `enum PaymentStatus { PENDING, PAID, FAILED, REFUNDED }
+
+static int toHttpStatus(PaymentStatus status) {
+    return switch (status) {
+        case PENDING -> 202;  // Accepted (processing async)
+        case PAID, REFUNDED -> 200;
+        case FAILED -> 402;   // Payment Required
+    };
+}
+// Adding EXPIRED later breaks compilation here immediately — zero silent bugs!`,
       },
 
       { type: 'heading', id: 'self-check-ch8', text: 'Self-check questions' },

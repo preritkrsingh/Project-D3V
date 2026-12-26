@@ -11,7 +11,7 @@ export const LESSONS_63_66: Record<string, ChapterLesson> = {
       { type: 'heading', id: 'backing-map', text: 'Backing Map architecture (HashSet wraps HashMap)' },
       {
         type: 'paragraph',
-        text: '`HashSet<E>` does not reinvent hashing — it holds a `private transient HashMap<E, Object> map` and stores every element as a **key** mapped to a single static dummy value **`PRESENT = new Object()`**! It allows **one `null` element**, gives **O(1) average** `add`/`contains`/`remove`, and offers **no ordering guarantee** (note: **iteration** takes **`O(size + capacity)`**, not just `O(size)`!). That also explains why `HashSet` takes the exact same initial-capacity and load-factor (`0.75f`) trade-offs as `HashMap`.',
+        text: '**Simple definition:** **`HashSet`** is just a **`HashMap` in disguise** — it stores your items as keys (so duplicates are impossible and lookups are instant) and ignores the values. It allows one `null` and has no guaranteed order.',
       },
       { type: 'heading', id: 'linkedhashset-order', text: 'LinkedHashSet: insertion order & Java 21 SequencedSet' },
       {
@@ -63,6 +63,12 @@ public class SetAlgebraAndHazards {
         body: '`new ArrayList<>(new LinkedHashSet<>(list))` (or `list.stream().distinct().toList()`) preserves first-seen order in O(n) time! For static lookup sets (`Set.of("GET", "POST")`), prefer `Set.of()` (Java 9+): smaller memory footprint, immutable, and rejects duplicates immediately at creation with `IllegalArgumentException`.',
       },
       {
+        type: 'callout',
+        variant: 'tip',
+        title: 'Backend usage: O(1) allowlists & avoiding N+1 queries',
+        body: 'Collect unique foreign-key IDs into a **`Set<Long>`** before firing a single batch SQL query (`WHERE id IN (...)`) instead of querying inside a loop! Keep static role/route allowlists in `Set.of(...)` for O(1) `contains()` checks.',
+      },
+      {
         type: 'qa',
         title: 'Self-check: HashSet & LinkedHashSet',
         items: [
@@ -106,7 +112,7 @@ public class SetAlgebraAndHazards {
       { type: 'heading', id: 'treeset-redblack', text: 'TreeSet & Red-Black Tree ordering' },
       {
         type: 'paragraph',
-        text: '`TreeSet<E>` wraps a **`TreeMap<E, Object>`** backed by a self-balancing **Red-Black Tree**, guaranteeing **O(log n)** `add`, `contains`, and `remove` in sorted order (via natural `Comparable` or custom `Comparator`). **Uniqueness trap:** `TreeSet` defines equality via **`compareTo() == 0`**, *NOT* `equals()` (remember `BigDecimal("1.0")` vs `"1.00"`!). Natural-order `TreeSet` rejects `null` with `NullPointerException` (though a custom null-safe `Comparator` like `Comparator.nullsFirst(...)` *can* allow `null`). `EnumSet` forbids `null` and provides **weakly consistent** iterators (never throw CME).',
+        text: '**Definition:** **`TreeSet`** keeps items **automatically sorted** (like a tidy bookshelf). Lookups and inserts take `O(log n)` time. Care: it considers two items equal when `compareTo()` returns `0` — not `equals()`!',
       },
       { type: 'heading', id: 'navigableset-queries', text: 'NavigableSet queries & live range views' },
       {
@@ -163,6 +169,12 @@ public class NavigableAndEnumSet {
         body: '(1) Adding an element that does **not** implement `Comparable` (without providing a `Comparator`) throws `ClassCastException` right on `add()`. (2) `subSet()` returns a **live backed view** bound by its range — adding `99` to `subSet(20, true, 40, true)` throws `IllegalArgumentException: key out of range`!',
       },
       {
+        type: 'callout',
+        variant: 'note',
+        title: 'Backend usage: sliding time windows & role bitmasks',
+        body: '`TreeSet.subSet(start, true, end, true)` supports simple in-memory time-window lookups, while **`EnumSet`** cleanly stores compact user permission/feature flags in a single `long` without fragile integer bitmask constants.',
+      },
+      {
         type: 'qa',
         title: 'Self-check: TreeSet, NavigableSet & EnumSet',
         items: [
@@ -216,7 +228,7 @@ public class NavigableAndEnumSet {
       { type: 'heading', id: 'circular-array', text: 'Circular array resizing & head/tail wraparound' },
       {
         type: 'paragraph',
-        text: '`ArrayDeque<E>` stores elements in a resizable circular `Object[]` tracked by `head` and `tail` indices (power-of-2 capacity with `(idx ± 1) & (len - 1)` masking in Java 6–8; **non-power-of-2** in **Java 9+**, growing via `oldCap + (oldCap < 64 ? oldCap + 2 : oldCap >> 1)` and wrapping with `inc()`/`dec()` checks — and it never shrinks!). **Because `poll()`/`peek()` return `null` to signal "empty", `ArrayDeque` forbids `null` elements** (throws `NullPointerException`).',
+        text: '**Simple definition:** **`ArrayDeque`** is a **fast double-ended line** — you can add or remove from the front or back instantly. Use it as your **default Stack and Queue** (it beats both old `Stack` and `LinkedList`!). Note: `null` values are not allowed.',
       },
       {
         type: 'diagram',
@@ -259,6 +271,22 @@ public class ArrayDequeDemo {
         variant: 'gotcha',
         title: 'ArrayDeque is NOT thread-safe and rejects null',
         body: 'For concurrent queues, choose **`ConcurrentLinkedQueue`** / **`ConcurrentLinkedDeque`** (lock-free unbounded) or **`ArrayBlockingQueue`** / **`LinkedBlockingQueue`** (blocking producer-consumer). Also remember `ArrayDeque` does **not** implement `List` (no `get(index)`).',
+      },
+      {
+        type: 'subheading',
+        text: 'Complete `Deque<E>` method map (head vs tail)',
+      },
+      {
+        type: 'table',
+        headers: ['End', 'Throws exception', 'Returns `false` / `null`', 'Stack alias'],
+        rows: [
+          ['Head insert', '`addFirst(e)`', '`offerFirst(e)`', '`push(e)`'],
+          ['Head remove', '`removeFirst()`', '`pollFirst()`', '`pop()`'],
+          ['Head inspect', '`getFirst()`', '`peekFirst()`', '`peek()`'],
+          ['Tail insert', '`addLast(e)`', '`offerLast(e)`', '`add(e)` / `offer(e)`'],
+          ['Tail remove', '`removeLast()`', '`pollLast()`', '—'],
+          ['Tail inspect', '`getLast()`', '`peekLast()`', '—'],
+        ],
       },
       {
         type: 'qa',
@@ -304,7 +332,7 @@ public class ArrayDequeDemo {
       { type: 'heading', id: 'binary-heap-layout', text: 'Min-heap / max-heap layout inside an Object[]' },
       {
         type: 'paragraph',
-        text: '`PriorityQueue<E>` stores a **complete binary tree** flat inside a plain `Object[]` (no node pointers!): for node at index `i`, its **left child** is `2*i + 1`, **right child** is `2*i + 2`, and **parent** is `(i - 1) >>> 1`. By default it is a **min-heap** (initial capacity **`11`**, smallest element at index `0`, **not thread-safe** — use `PriorityBlockingQueue` across threads, and **no FIFO tie-breaking** for equal priorities!). Pass **`Comparator.reverseOrder()`** (or a custom `Comparator`) for a **max-heap**. Null elements are forbidden.',
+        text: '**Simple definition:** **`PriorityQueue`** works like an **ER waiting room**: the most urgent (smallest) item *always* comes out first on `poll()`, no matter when it arrived. Pass `Comparator.reverseOrder()` if you want the **largest** item first.',
       },
       { type: 'heading', id: 'complexity-heapify', text: 'Heapify & sift complexity' },
       {
@@ -355,6 +383,12 @@ public class PriorityQueueTopK {
         variant: 'gotcha',
         title: 'Iterating PriorityQueue does NOT yield sorted order!',
         body: '`for (var x : pq)` and `pq.toString()` simply walk the internal heap array `queue[0..n-1]`, which is only *heap-ordered* (parent <= children), **NOT sorted**! Always drain with `while (!pq.isEmpty()) pq.poll()` to read in priority order. Also never use `(a, b) -> b - a` (overflows on `Integer.MIN_VALUE`) — use `Comparator.reverseOrder()` or `Integer.compare(b, a)`!',
+      },
+      {
+        type: 'callout',
+        variant: 'note',
+        title: 'Backend usage: K-way merges vs thread-safe scheduling',
+        body: '`PriorityQueue` shines for single-threaded **Top-K analytics**, **Dijkstra/A***, and **K-way merging** sorted log/shard streams. Across threads or for delayed retry scheduling, use **`PriorityBlockingQueue`**, **`DelayQueue`**, or **`ScheduledExecutorService`**.',
       },
       {
         type: 'qa',

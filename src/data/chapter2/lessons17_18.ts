@@ -11,7 +11,7 @@ export const LESSONS_17_18: Record<string, ChapterLesson> = {
       { type: 'heading', id: 'extends-and-root', text: '`extends`, IS-A relationships & `java.lang.Object`' },
       {
         type: 'paragraph',
-        text: 'Using **`extends`**, a subclass inherits non-private fields and methods from a single superclass, reusing behavior and specializing it. Every class that does not explicitly extend another class implicitly extends **`java.lang.Object`**, giving every Java object `toString()`, `equals()`, `hashCode()`, and `getClass()`.',
+        text: '**Definition:** **Inheritance (`extends`)** means a child class reuses a parent class (**"IS-A"** — a `Dog` *is an* `Animal`). **Composition** means a class holds another object as a field (**"HAS-A"** — a `Car` *has an* `Engine`). Rule of thumb: **prefer composition** because it’s easier to change later!',
       },
       {
         type: 'code',
@@ -248,6 +248,22 @@ public final class SafeStack<T> {
         text: 'Before writing `class B extends A`, ask: **if a method expects an `A`, can I pass a `B` without breaking any caller expectation?** That is why `Square extends Rectangle` famously fails: calling `r.setWidth(5); r.setHeight(4);` expects area `20`, which a `Square` violates! When in doubt, use **composition** or an **interface**.',
       },
 
+      {
+        type: 'subheading',
+        text: 'SOLID design principles (1-line backend cheat sheet)',
+      },
+      {
+        type: 'table',
+        headers: ['Principle', 'Core rule', 'Backend example'],
+        rows: [
+          ['**S** — Single Responsibility', 'One reason to change per class', 'Split `OrderService` from `InvoicePdfGenerator`'],
+          ['**O** — Open/Closed', 'Extend via new classes, not editing huge `if/else`', 'Add `UpiPayment implements PaymentMethod`'],
+          ['**L** — Liskov Substitution', 'Subtypes honor parent contracts', 'Don’t throw `UnsupportedOperationException` on inherited methods'],
+          ['**I** — Interface Segregation', 'Small focused interfaces over fat ones', '`Reader` + `Writer` instead of one giant `Storage`'],
+          ['**D** — Dependency Inversion', 'Depend on interfaces, inject implementations', 'Inject `PaymentGateway` interface → easy `FakeGateway` in tests'],
+        ],
+      },
+
       { type: 'heading', id: 'qa-ch17', text: 'Self-check questions' },
       {
         type: 'qa',
@@ -309,7 +325,7 @@ public final class SafeStack<T> {
       { type: 'heading', id: 'prologue-epilogue', text: 'Prologue vs epilogue in Java 25 constructors' },
       {
         type: 'paragraph',
-        text: '**Java 25 (JEP 513)** splits a constructor around `super(...)`/`this(...)` into two phases: the **prologue** (statements *before* delegation) and the **epilogue** (statements *after* delegation). Now you can validate arguments, normalize inputs, compute derived values, and even initialize uninitialized **same-class fields** right inside the prologue!',
+        text: '**Simple idea:** Before Java 25, `super()` had to be line 1 of a constructor. Now Java 25 lets you **check inputs first** right before calling `super(...)` — just like checking someone’s ticket before opening the door!',
       },
       {
         type: 'code',
@@ -373,6 +389,13 @@ public final class SafeStack<T> {
         variant: 'note',
         title: 'Contrast with Record compact constructors (Java 16+)',
         body: 'In a Java `record`, compact constructors validate/normalize parameters before fields are automatically assigned. Flexible Constructor Bodies bring that same fail-fast ergonomics to **regular class hierarchies**!',
+      },
+
+      {
+        type: 'callout',
+        variant: 'note',
+        title: 'Backend usage: cleaner domain subclasses & exception hierarchies',
+        body: 'Prologue validation shines in custom **exception hierarchies** (formatting context/error codes before `super(message)`), **audit/command subclasses**, and **security wrappers** (validating `tenantId` / non-blank tokens before constructing parent state) — zero `private static` helper clutter.',
       },
 
       { type: 'heading', id: 'qa-ch18', text: 'Self-check questions' },

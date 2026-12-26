@@ -11,7 +11,7 @@ export const LESSONS_58_59: Record<string, ChapterLesson> = {
       { type: 'heading', id: 'erasure-mechanics', text: 'Compile-time erasure mechanics & bridge methods' },
       {
         type: 'paragraph',
-        text: 'To keep full binary compatibility with pre-Java 5 JVMs, Java implements generics via **type erasure**: `javac` validates all generic constraints at compile time, **replaces** unbounded type parameters (`T`) with `Object` (and bounded `<T extends Number>` with their *leftmost* bound `Number`), inserts synthetic **`checkcast`** bytecode instructions at read sites, and generates **bridge methods** so polymorphic overrides still match erased signatures at runtime!',
+        text: '**Definition:** **Type erasure** means Java checks `<String>` **only while compiling**, then strips it off when running — so at runtime `List<String>` and `List<Integer>` look like the same plain `List`! Think of checking age IDs at the door, then letting everyone dance inside.',
       },
       {
         type: 'diagram',
@@ -109,6 +109,12 @@ public class SafeGenericArray {
 }`,
       },
       {
+        type: 'callout',
+        variant: 'note',
+        title: 'Backend usage: how Spring, Jackson & Hibernate read erased types',
+        body: 'Even though runtime objects erase `T`, frameworks inspect bytecode `Signature` attributes via **`Field.getGenericType()`**, **`Method.getGenericReturnType()`**, and **`ParameterizedType.getActualTypeArguments()`** — which is why class fields like `List<OrderItem> items` and `class OrderRepo extends JpaRepository<Order, Long>` retain their exact types for JSON binding and SQL mapping!',
+      },
+      {
         type: 'qa',
         title: 'Self-check: Type erasure & bridge methods',
         items: [
@@ -153,7 +159,7 @@ public class SafeGenericArray {
       { type: 'heading', id: 'heap-pollution-varargs', text: 'Heap pollution & generic varargs' },
       {
         type: 'paragraph',
-        text: '**Heap pollution** occurs whenever a variable of a parameterized type (like `List<String>`) actually points at an object of a *different* parameterized type (like `List<Integer>`). The #1 cause is **generic varargs** (`void foo(List<String>... args)`), because varargs secretly allocates a **non-reifiable array** (`List<String>[]`) — which erases to `List[]` and can be aliased as `Object[]`!',
+        text: '**Definition:** **Heap pollution** happens when a `List<String>` secretly ends up holding a non-`String` (like an `Integer`) — usually from mixing old raw lists or generic varargs. Use `Collections.checkedList(...)` if you want it to fail loudly right where the bad item is added!',
       },
       {
         type: 'diagram',
@@ -288,6 +294,19 @@ public class SuperTypeToken {
         variant: 'gotcha',
         title: 'Super type tokens fail for uninstantiated type variables!',
         body: 'Calling `new TypeRef<List<T>>() {}` inside a generic method captures the literal `TypeVariable` `T`, **not** `String`! Also, subclassing through an intermediate class can cause `getGenericSuperclass()` to return a plain `Class<?>` rather than a `ParameterizedType`. For full reflection over generic declarations, know the **`java.lang.reflect.Type`** family (`ParameterizedType`, `TypeVariable`, `WildcardType`, `GenericArrayType`) and `GenericDeclaration`, plus **`Class.asSubclass(base)`** for safely narrowing unknown `Class<?>` tokens.',
+      },
+      {
+        type: 'subheading',
+        text: 'Backend super-type-token cheat sheet (Jackson & Spring)',
+      },
+      {
+        type: 'table',
+        headers: ['Framework', 'API call', 'Why needed'],
+        rows: [
+          ['Jackson `ObjectMapper`', '`mapper.readValue(json, new TypeReference<List<OrderDto>>() {})`', 'Avoids `List<LinkedHashMap>` from erased `List.class`'],
+          ['Spring `RestClient`', '`.body(new ParameterizedTypeReference<List<UserDto>>() {})`', 'Deserializes generic JSON lists/pages safely'],
+          ['Spring Redis / Kafka serializers', '`ObjectMapper.getTypeFactory().constructCollectionType(...)` / `TypeReference`', 'Preserves nested DTO types across wire serialization'],
+        ],
       },
       {
         type: 'qa',

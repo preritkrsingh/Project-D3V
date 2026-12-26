@@ -167,6 +167,32 @@ for (int step = 0; step <= 10; step++) {
         body: 'Writing **`while (false) { ... }`** is a **compile error** (`unreachable statement`) because the compiler proves the body can never run. By contrast, **`if (false) { ... }`** intentionally *does* compile to support conditional debug flags.',
       },
 
+      {
+        type: 'code',
+        title: 'Backend usage: bounded retry & batch-chunking loops',
+        language: 'java',
+        code: `// 1. Always bound retries (never while(true) on network calls!)
+int maxAttempts = 3;
+long delayMs = 100;
+for (int attempt = 1; attempt <= maxAttempts; attempt++) {
+    boolean ok = (attempt == 3); // simulate remote call
+    if (ok) {
+        System.out.println("Succeeded on attempt " + attempt);
+        break;
+    }
+    // Exponential backoff before retry: 100ms, 200ms (add jitter in prod!)
+    delayMs *= 2;
+}
+
+// 2. Processing large ID arrays/lists in fixed DB batch sizes
+int total = 250;
+int batchSize = 100;
+for (int start = 0; start < total; start += batchSize) {
+    int end = Math.min(start + batchSize, total); // [0,100), [100,200), [200,250)
+    System.out.println("Batch [" + start + ", " + end + ")");
+}`,
+      },
+
       { type: 'heading', id: 'self-check-ch9', text: 'Self-check questions' },
       {
         type: 'qa',
@@ -211,7 +237,7 @@ for (int step = 0; step <= 10; step++) {
       { type: 'heading', id: 'array-mental-model', text: 'What an array is in memory (reference + contiguous heap)' },
       {
         type: 'paragraph',
-        text: 'An **array** is a fixed-length, indexed container holding elements of a **single type**. Crucially, **every array in Java is an object allocated on the Heap** — even an `int[]` of primitives! The variable on the Stack holds only a **reference** to that array object, whose length is locked forever in a `final` field named `.length` (note: **no parentheses**, unlike `String.length()`).',
+        text: '**Definition:** An **array** is a row of **fixed-size lockers** in memory, all holding the same type. Once created, you cannot grow or shrink it. Read its size with **`.length`** (no parentheses!).',
       },
       {
         type: 'diagram',
@@ -321,7 +347,7 @@ for (int[] row : triangle) {
       { type: 'heading', id: 'aliasing-copying-arrays-util', text: 'Aliasing, copying & `java.util.Arrays` essentials' },
       {
         type: 'paragraph',
-        text: 'Assigning `int[] b = a;` does **NOT** copy the array — both variables point to the exact same Heap object (**aliasing**). Mutating `b[0]` silently mutates `a[0]`! Likewise, calling `a.equals(b)` or `System.out.println(a)` compares/prints **memory identity** (like `[I@372f7a8d`), not contents. Use **`java.util.Arrays`** for almost every array operation.',
+        text: 'Writing `int[] b = a;` does **not** make a copy — both names point to the **same lockers**. Changing `b[0]` also changes `a[0]`! Use `Arrays.copyOf()` for a real copy, `Arrays.toString()` to print, and `Arrays.equals()` to compare contents.',
       },
       {
         type: 'code',
@@ -413,6 +439,13 @@ System.arraycopy(squares, 1, dst, 0, 3);            // [1, 4, 9]
 
 // Sum via stream without manual loop
 int total = Arrays.stream(squares).sum();           // 30`,
+      },
+
+      {
+        type: 'callout',
+        variant: 'gotcha',
+        title: 'Backend trap: `Arrays.asList(arr)` vs `List.of(arr)` vs `ArrayList`',
+        body: '**`Arrays.asList(arr)`** returns a **fixed-size view backed by the array** (`add()`/`remove()` throw `UnsupportedOperationException`, and `set()` mutates `arr` too!). **`List.of(arr)`** (Java 9+) is truly immutable and rejects `null`. To get a normal resizable list, wrap it: **`new ArrayList<>(Arrays.asList(arr))`**. To convert back in Java 11+: **`list.toArray(String[]::new)`**. In backend APIs, prefer `List<T>` over raw arrays — keep `byte[]` for HTTP bodies, file chunks, and hashes.',
       },
 
       { type: 'heading', id: 'self-check-ch10', text: 'Self-check questions' },

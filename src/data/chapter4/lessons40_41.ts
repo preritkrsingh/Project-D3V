@@ -11,7 +11,7 @@ export const LESSONS_40_41: Record<string, ChapterLesson> = {
       { type: 'heading', id: 'pattern-reuse', text: 'Compiled Pattern reuse & thread safety' },
       {
         type: 'paragraph',
-        text: '`Pattern.compile(regex)` parses and compiles your regex into an internal matching tree — expensive compared to matching. **`Pattern` is immutable and thread-safe**, so always hoist it into a `private static final Pattern`. **`Matcher` is stateful and NOT thread-safe** — create a fresh `Matcher` per call/thread via `pattern.matcher(input)` (or reuse a single local matcher across lines via `m.reset(nextLine)`).',
+        text: '**Simple rule:** Compiling a regex (`Pattern.compile(...)`) is slow, so save it in a **`static final Pattern`** (safe to share across threads!). Create a fresh **`Matcher`** per call (not thread-safe). Think of `Pattern` as the **cookie cutter**, and `Matcher` as using it on one piece of dough.',
       },
       {
         type: 'code',
@@ -151,6 +151,23 @@ public class GroupsAndReplacement {
         body: 'In **Java 20+**, `MatchResult` gained `group("name")`, `start("name")`, `end("name")`, `namedGroups()`, and `hasMatch()` — letting lambdas inside `matcher.results()` and `matcher.replaceAll(mr -> ...)` read named groups directly without falling back to numeric indices.',
       },
       {
+        type: 'subheading',
+        text: 'Most-used `Pattern` & `Matcher` methods',
+      },
+      {
+        type: 'table',
+        headers: ['Method', 'What it does', 'Backend usage'],
+        rows: [
+          ['`Pattern.compile(rx[, flags])` / `Pattern.quote(s)`', 'Compiles reusable regex / escapes literal', 'Store as `private static final Pattern`'],
+          ['`pattern.matcher(input)` / `m.reset(next)`', 'Creates matcher / reuses cursor per line', 'Parsing log streams & HTTP headers'],
+          ['`m.matches()` / `m.find()` / `m.lookingAt()`', 'Full match / next scan / prefix match', 'Validation (`matches`), extraction (`find`)'],
+          ['`m.group([i|name])` / `start()` / `end()`', 'Reads matched slice & span (`end` exclusive)', 'Extracting IDs/tokens after match succeeds'],
+          ['`m.replaceAll(repl|fn)` / `replaceFirst(...)`', 'Replaces matches (wrap `$`/`\\` with `quoteReplacement`)', 'Redacting secrets, normalizing slugs'],
+          ['`m.results()` / `pattern.splitAsStream(s)`', 'Lazy `Stream<MatchResult>` / `Stream<String>` (J9+/J8+)', 'Streaming tokenization without big arrays'],
+          ['`pattern.asMatchPredicate()` (J11+) / `asPredicate()`', 'Reusable `Predicate<String>`', '`emails.stream().filter(EMAIL.asMatchPredicate())`'],
+        ],
+      },
+      {
         type: 'qa',
         title: 'Self-check: Regex basics',
         items: [
@@ -196,7 +213,7 @@ public class GroupsAndReplacement {
       { type: 'heading', id: 'lookaheads', text: 'Positive & negative lookahead assertions' },
       {
         type: 'paragraph',
-        text: 'A **lookahead** is a *zero-width* assertion: it peeks ahead from the current cursor position to verify a condition, **without consuming any characters**. That lets you check multiple constraints in any order, split on boundaries without deleting delimiters, or even find **overlapping matches** via a capturing group inside a lookahead — e.g., `(?=(\\d\\d))` finds `"12"`, `"23"`, `"34"` inside `"1234"`.',
+        text: '**Definition:** A **lookahead** peeks ahead in the text to check a rule **without using up any characters** — like checking if a word is followed by `px` before matching the number (`\\d+(?=px)`).',
       },
       {
         type: 'table',
@@ -297,7 +314,7 @@ public class AtomicAndPossessive {
       { type: 'heading', id: 'redos-safety', text: 'ReDoS, polynomial blowup & StackOverflowError' },
       {
         type: 'paragraph',
-        text: '**ReDoS (Regular Expression Denial of Service)** hits `Pattern`, `Matcher`, *and* `String.matches()` / `replaceAll()` / `split()` whenever nested or overlapping quantifiers (`(a+)+b`, `([a-z]+)*$`, `(a|a?)+`) run against crafted non-matching input. Even more common in production: **polynomial ReDoS** (`O(n²)` / `O(n³)` from patterns like `a.*a.*a.*b`, `\\s+.*\\s+$`, or unanchored lookaheads on huge strings) AND **`StackOverflowError`** from Java’s recursive backtracking on simple alternations like `(?:a|b)*`, `(.|\\n)*`, or `(?:[^"\\\\]|\\\\.)*` over just a few thousand characters! Replace those with `[ab]*`, `(?s).*`, or `(?>[^"\\\\]+|\\\\.)*+`.',
+        text: '**ReDoS warning:** Nested repeats like `(a+)+b` make Java try *millions* of combinations on failing input and freeze your server! Keep regexes simple, cap input length first, and avoid running regex on untrusted user patterns.',
       },
       {
         type: 'diagram',
@@ -320,6 +337,12 @@ public class AtomicAndPossessive {
         variant: 'gotcha',
         title: 'Java regex has NO built-in timeout — and when NOT to use regex',
         body: 'Unlike .NET (`Regex.MatchTimeout`), `java.util.regex.Matcher` has no timeout option, and `Thread.interrupt()` does **not** stop a running match. (A deadline-checking `CharSequence` wrapper is a fragile workaround: it adds virtual-call overhead, disables internal fast paths, and still cannot stop `StackOverflowError`!) Finally, never parse **HTML/XML** (use Jsoup/StAX), **JSON** (use Jackson/Gson), **nested parentheses**, or **RFC-5322 emails** with giant regexes — plain `String` methods (`startsWith`, `indexOf`) are 5–20× faster and zero-ReDoS for simple checks.',
+      },
+      {
+        type: 'callout',
+        variant: 'tip',
+        title: 'Backend usage: safe log redaction & length-guarding',
+        body: 'Before running validation/redaction regexes (e.g., masking `Bearer <token>` or card digits in HTTP logs) on request payloads, **cap input length first** and use non-backtracking character classes (`Bearer\\s+[A-Za-z0-9._~+/=-]++`). For hot REST routing/MIME matching, plain `startsWith`/`indexOf` is faster and ReDoS-proof.',
       },
       {
         type: 'qa',

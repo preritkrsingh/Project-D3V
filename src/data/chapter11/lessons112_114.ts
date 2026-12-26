@@ -11,7 +11,7 @@ export const LESSONS_112_114: Record<string, ChapterLesson> = {
       { type: 'heading', id: 'stack-machine', text: 'Operand stack & local variable array' },
       {
         type: 'paragraph',
-        text: 'Unlike x86/ARM register CPUs, the JVM is a **stack-based virtual machine**. Every method frame contains a **Local Variable Array** (`slot 0` is `this` for instance methods, followed by parameters and locals; `long`/`double` occupy **2 slots**!) and an **Operand Stack** where opcodes like `iload_1`, `iadd`, and `istore_2` push and pop values.',
+        text: 'Think of the JVM like a simple pocket calculator with a **stack** of numbers. When a method runs, it gets a small workspace containing two things: **Local Variable slots** (slot `0` holds `this` for instance methods, followed by parameters and local variables; `long` and `double` take 2 slots) and an **Operand Stack** where instructions push numbers, do math like `iadd`, and pop results.',
       },
       { type: 'heading', id: 'invoke-opcodes', text: 'The 5 invoke* bytecode instructions compared' },
       {
@@ -51,6 +51,12 @@ export const LESSONS_112_114: Record<string, ChapterLesson> = {
         variant: 'tip',
         title: 'Use javap -c -p -v MyClass.class to see private methods & constant pool!',
         body: 'The **Constant Pool** stores symbolic names (classes, method signatures, field names, String literals, numeric constants) once per `.class` file so opcodes stay tiny. Add `-p` to include `private` methods and `-v` for verbose constant pool entries, stack map frames, and `BootstrapMethods` (where lambda `LambdaMetafactory` targets live!).',
+      },
+      {
+        type: 'callout',
+        variant: 'note',
+        title: 'Backend usage: verifying generated code with `javap`',
+        body: 'When debugging surprising Lombok, Java `record`, synthetic bridge, or `switch` pattern behavior, run **`javap -c -p Target.class`** directly on `target/classes/...` to see the exact bytecode the JVM actually executes.',
       },
       {
         type: 'qa',
@@ -96,7 +102,7 @@ export const LESSONS_112_114: Record<string, ChapterLesson> = {
       { type: 'heading', id: 'tiered-compilation', text: 'Tiered Compilation: Interpreter vs C1 vs C2' },
       {
         type: 'paragraph',
-        text: 'Interpreting bytecode is slow, yet aggressively compiling *every* method at startup kills launch time. HotSpot combines both via **Tiered Compilation** (default in Java 8+): run cold code immediately in the **Interpreter (Tier 0)**, compile warm code fast with **C1** (**Tier 1** = no profiling for trivial methods, **Tier 2** = limited profiling when C2 is backlogged, **Tier 3** = full branch/type profiling), and optimize hot code heavily with **C2 (Tier 4)**!',
+        text: 'Think of how a chef learns a menu: new dishes start slow (read the recipe line by line), while popular dishes get memorized for speed. The JVM works the same way with **Tiered Compilation**. Cold code runs right away in the **Interpreter** (fast startup), warm code gets a quick compile from **C1** (which also watches what types and branches are common), and hot code gets heavily tuned into fast native machine code by **C2**.',
       },
       {
         type: 'diagram',
@@ -150,6 +156,12 @@ export const LESSONS_112_114: Record<string, ChapterLesson> = {
         body: 'Run with **`-XX:+PrintCompilation`** to watch Tier 1–4 compilations happen live (look for `%` marking OSR loop compilations, and `made not entrant` marking deoptimized methods!). Because warmup, DCE, and OSR skew naive `System.nanoTime()` loops, always use **JMH** for real microbenchmarks.',
       },
       {
+        type: 'callout',
+        variant: 'tip',
+        title: 'Backend usage: warming up before Kubernetes sends live traffic',
+        body: 'Cold Spring Boot pods experience higher p99 latency on the first few hundred requests while C1/C2 compile Jackson, Hibernate, and controller paths. Trigger a lightweight **readiness warmup request** (or Java 25 **AOT cache**) before routing full production load.',
+      },
+      {
         type: 'qa',
         title: 'Self-check: JIT compiler & Tiered Compilation',
         items: [
@@ -193,7 +205,7 @@ export const LESSONS_112_114: Record<string, ChapterLesson> = {
       { type: 'heading', id: 'inlining-mother', text: 'Method inlining: the mother optimization' },
       {
         type: 'paragraph',
-        text: 'Calling small methods/getters does **not** hurt performance in Java because HotSpot **inlines** the callee body directly into the caller — removing call overhead AND letting C2 optimize across method boundaries! Key limits: **`-XX:MaxInlineSize=35`** bytes (cold/normal) and **`-XX:FreqInlineSize=325`** bytes (hot methods). Keeping hot methods small and monomorphic (1 concrete subtype; bimorphic = 2) keeps inlining firing!',
+        text: 'You do **not** need to avoid writing clean small helper methods or getters in Java! When a method gets called often, the JVM copies its body straight into the caller — a trick called **inlining**. That removes the function-call overhead *and* lets the compiler optimize the combined code much further (as long as the method is small and calls only 1–2 concrete types).',
       },
       { type: 'heading', id: 'escape-analysis', text: 'Escape analysis → scalar replacement & lock elision' },
       {
@@ -234,7 +246,13 @@ export const LESSONS_112_114: Record<string, ChapterLesson> = {
         type: 'callout',
         variant: 'gotcha',
         title: 'Megamorphic call sites (>2 concrete implementations) stop C2 inlining!',
-        body: 'If a hot interface method `strategy.apply()` sees **1 class** (monomorphic) or **2 classes** (bimorphic), C2 **inlines it** with a cheap type guard. At **3+ classes** (megamorphic), C2 stops inlining and falls back to an indirect virtual/itable call — which also blocks escape analysis for objects passed across that boundary!',
+        body: 'When an interface method like `strategy.apply()` only ever sees **1 or 2 real classes** at runtime, the JVM happily inlines it. Once **3 or more classes** show up at that same spot, the JVM plays it safe and stops inlining — falling back to a normal dynamic lookup. In everyday backend code that is rarely a problem, just good to know for ultra-hot loops.',
+      },
+      {
+        type: 'callout',
+        variant: 'note',
+        title: 'Backend rule: write clear code first, reuse heavy objects',
+        body: 'Let HotSpot inline small getters/records freely — **focus optimization effort** on reusing expensive immutable objects (`ObjectMapper`, `Pattern`, `DateTimeFormatter`) and eliminating needless per-request allocations/N+1 SQL queries.',
       },
       {
         type: 'qa',

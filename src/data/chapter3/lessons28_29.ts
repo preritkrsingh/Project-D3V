@@ -11,7 +11,7 @@ export const LESSONS_28_29: Record<string, ChapterLesson> = {
       { type: 'heading', id: 'record-anatomy', text: 'What the compiler generates for a record' },
       {
         type: 'paragraph',
-        text: 'A `record` is a restricted `final` class extending `java.lang.Record` whose state is completely defined by its component header. It models "the data is the whole identity" — ideal for DTOs, API payloads, composite map keys, event messages, and multi-value method returns.',
+        text: '**Definition:** A **`record`** is a **one-line data holder** (like a clean DTO or API response). Write the fields once in the header, and Java automatically writes the constructor, getters (`x()`), `equals()`, `hashCode()`, and `toString()` for you!',
       },
       {
         type: 'code',
@@ -142,6 +142,21 @@ public class LocalRecordPipeline {
         body: 'Modern Jackson (2.12+), Jakarta Bean Validation, Spring Boot 3+, and JUnit fully support records. Generic records (`record ApiResponse<T>(boolean ok, T data) {}`) work seamlessly, and annotations placed on a record component (e.g., `@NotBlank String email`) propagate to the canonical constructor parameter, field, and accessor depending on their `@Target` meta-annotation.',
       },
       {
+        type: 'subheading',
+        text: 'Where records shine in backend services',
+      },
+      {
+        type: 'table',
+        headers: ['Backend layer', 'Record example', 'Why it fits'],
+        rows: [
+          ['REST request/response DTO', '`record CreateUserReq(@NotBlank String email) {}`', 'Zero boilerplate; native Jackson + Bean Validation'],
+          ['Spring Data projection', '`record UserRow(long id, String email) {}`', 'Fetches only needed columns (skips heavy `@Entity` graph)'],
+          ['App configuration', '`@ConfigurationProperties("app") record AppProps(...) {}`', 'Immutable startup config validated once'],
+          ['Kafka / domain event', '`record OrderPaid(String orderId, long cents, Instant at) {}`', 'Immutable event payload safe across threads'],
+          ['Composite cache/map key', '`record TenantUserKey(long tenantId, long userId) {}`', 'Free correct `equals` & `hashCode`'],
+        ],
+      },
+      {
         type: 'qa',
         title: 'Self-check: Records',
         items: [
@@ -183,7 +198,7 @@ public class LocalRecordPipeline {
       { type: 'heading', id: 'sealed-syntax', text: 'sealed, permits & the three subtype modifiers' },
       {
         type: 'paragraph',
-        text: 'Before Java 17, inheritance was all-or-nothing: a class was either `final` (zero subclasses) or open (anyone anywhere could subclass it). `sealed` adds the middle ground: an author explicitly enumerates the exact subtypes via `permits`, and every permitted subtype must choose one of three explicit modifiers: `final`, `sealed`, or `non-sealed`.',
+        text: '**Definition:** A **`sealed`** class or interface lets you **lock down exactly which child types are allowed** using `permits`. Think of a **fixed menu**: only the items listed on the menu can exist, so Java can check that your `switch` handles every single one!',
       },
       {
         type: 'diagram',
@@ -292,6 +307,12 @@ class Eval {
         variant: 'note',
         title: 'Reflection, nested exhaustiveness & narrowing casts on sealed types',
         body: '`Class.isSealed()` returns `true` for sealed types, and `Class.getPermittedSubclasses()` returns the array of permitted `Class<?>` descriptors (even before class loading). In a nested sealed hierarchy (like `Payment` -> `sealed BankTransfer` -> `DomesticWire`, `SwiftWire`), a `switch` is exhaustive if it covers either `BankTransfer` as a whole OR all of its leaf subtypes. For narrowing casts to an unrelated interface `Printable`, the cast compiles if any permitted subtype is `non-sealed` — otherwise, if all permitted subtypes are `final` and none implement `Printable`, the compiler rejects the cast immediately (JLS 5.1.6).',
+      },
+      {
+        type: 'callout',
+        variant: 'tip',
+        title: 'Backend usage: explicit domain outcomes & polymorphic JSON',
+        body: 'Prefer returning a **`sealed interface ChargeResult permits Charged, Declined, RetryLater`** from service methods instead of throwing exceptions for expected business declines! For REST/Kafka JSON serialization of sealed hierarchies, annotate the parent with Jackson **`@JsonTypeInfo(use = NAME, property = "type")`** + **`@JsonSubTypes(...)`** so every subtype carries a clear discriminator field.',
       },
       {
         type: 'qa',

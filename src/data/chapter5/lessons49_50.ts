@@ -11,7 +11,7 @@ export const LESSONS_49_50: Record<string, ChapterLesson> = {
       { type: 'heading', id: 'autocloseable-vs-closeable', text: 'AutoCloseable vs Closeable & idempotent close()' },
       {
         type: 'paragraph',
-        text: 'Any type implementing **`java.lang.AutoCloseable`** (Java 7+) can be managed by `try-with-resources`. `java.io.Closeable` (Java 5, retrofitted in Java 7 to extend `AutoCloseable`) adds two tighter guarantees for I/O streams and readers. Note that `java.util.concurrent.locks.Lock` does **not** implement `AutoCloseable` (wrap it in a tiny adapter if you want TWR ergonomics).',
+        text: '**Simple idea:** Put any resource that needs closing (files, DB connections, streams) inside `try (...)`. Java **closes it automatically** in reverse order — no forgotten `finally { close(); }` leaks! Any class implementing `AutoCloseable` works.',
       },
       {
         type: 'table',
@@ -133,6 +133,21 @@ public class EffectivelyFinalAndNested {
         body: 'In **Java 19+**, `ExecutorService` extends `AutoCloseable`, and **Java 21 (JEP 444)** standardized `Executors.newVirtualThreadPerTaskExecutor()` (preview in 19–20): `try (var exec = Executors.newVirtualThreadPerTaskExecutor()) { ... }`. **Operational traps:** `ExecutorService.close()` loops `awaitTermination(1L, TimeUnit.DAYS)` **indefinitely** (one stuck task hangs exit forever!); if the caller is interrupted during `close()`, it triggers `shutdownNow()` and restores the interrupt flag (does not throw `InterruptedException`); and `ForkJoinPool.commonPool().close()` is a **no-op**.',
       },
       {
+        type: 'subheading',
+        text: 'Common backend `AutoCloseable` types to ALWAYS close with TWR',
+      },
+      {
+        type: 'table',
+        headers: ['Resource', 'Release / leak risk', 'Since'],
+        rows: [
+          ['JDBC `Connection`, `PreparedStatement`, `ResultSet`', 'Returns pooled conn / frees DB cursor (pool exhaustion!)', 'Java 7'],
+          ['`InputStream`, `OutputStream`, `Reader`, `Writer`', 'Releases OS file descriptor / socket', 'Java 7'],
+          ['`Files.lines`, `walk`, `find`, `list`', 'Closes directory/file handle inside stream', 'Java 8'],
+          ['`ExecutorService` / `HttpClient`', 'Shuts down pools & HTTP selectors gracefully', 'Java 19 / 21'],
+          ['`MDC.MDCCloseable` (`MDC.putCloseable`)', 'Removes request key before thread returns to pool', 'SLF4J 1.7+'],
+        ],
+      },
+      {
         type: 'qa',
         title: 'Self-check: try-with-resources',
         items: [
@@ -177,7 +192,7 @@ public class EffectivelyFinalAndNested {
       { type: 'heading', id: 'domain-taxonomy', text: 'Designing a clean domain exception taxonomy (with sealed)' },
       {
         type: 'paragraph',
-        text: 'Avoid creating 50 unrelated exception classes *and* avoid throwing generic `new RuntimeException("failed")` everywhere. Build a **small, shallow `sealed` (Java 17+) or abstract hierarchy** anchored to a single module root (e.g., `BillingException`), carrying a machine-readable `errorCode` and immutable context fields so API boundaries can handle every case with an **exhaustive `switch` (Java 21+)** without parsing message strings! (Design tip from Part 3: for *expected* business outcomes like insufficient funds, returning a `sealed interface ChargeResult` ADT is often cleaner and faster than throwing!)',
+        text: '**Simple rule:** Don’t throw vague `new RuntimeException("failed")` everywhere. Create a **small set of clear domain exceptions** (like `InsufficientFundsException`) with an error code and helpful message — then map them to HTTP status codes in **one central handler**!',
       },
       {
         type: 'code',
@@ -324,6 +339,24 @@ public class OverrideExceptionRules {
         variant: 'note',
         title: 'Custom exceptions cannot be generic (JLS §8.1.2)!',
         body: 'A class extending `Throwable` **cannot be generic** (`class ApiException<T> extends RuntimeException` is a compile error), AND even a *non-generic* non-static inner, local, or anonymous class inside a generic outer class cannot extend `Throwable` — only a `static` nested class can! (Note: `throws T` *is* legal on methods/functional interfaces, while `catch (T e)` is forbidden.)',
+      },
+      {
+        type: 'subheading',
+        text: 'Standard backend exception → HTTP status mapping (RFC 9457)',
+      },
+      {
+        type: 'table',
+        headers: ['Exception category', 'HTTP status', 'Client message rule'],
+        rows: [
+          ['Validation / bad query / malformed JSON', '`400 Bad Request`', 'Field-level safe error messages'],
+          ['Missing/invalid token or credentials', '`401 Unauthorized`', 'Generic auth error (never leak if email exists)'],
+          ['Authenticated, lacks role/permission', '`403 Forbidden`', 'Permission denied'],
+          ['Entity not found (`findById` empty)', '`404 Not Found`', 'Resource type + ID'],
+          ['Duplicate key / optimistic lock conflict', '`409 Conflict`', 'Conflict code (safe to retry / refresh)'],
+          ['Domain invariant violation (e.g. low funds)', '`422 Unprocessable`', 'Machine-readable `errorCode`'],
+          ['Rate limit / quota exceeded', '`429 Too Many Requests`', 'Include `Retry-After` header'],
+          ['Unexpected `Exception`', '`500 Internal Server Error`', 'Generic message + `traceId` (**never stack trace!**)'],
+        ],
       },
       {
         type: 'qa',

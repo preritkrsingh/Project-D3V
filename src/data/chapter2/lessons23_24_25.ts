@@ -32,7 +32,7 @@ export const LESSONS_23_24_25: Record<string, ChapterLesson> = {
       { type: 'heading', id: 'equals-and-hashcode', text: 'The `equals()` & `hashCode()` contract (never break this!)' },
       {
         type: 'paragraph',
-        text: 'Whenever you override `equals(Object)`, you **must** override `hashCode()`. Violating this silently breaks `HashSet`, `HashMap`, and `Map.get()` because hash-based collections check the **hash bucket first** and only call `equals()` inside matching buckets!',
+        text: '**Simple rule:** If you override `equals()`, **always override `hashCode()` using the exact same fields.** Think of a **library**: `hashCode()` picks the *shelf*, and `equals()` checks the *exact book* on that shelf. Two equal objects on different shelves means `HashMap` and `HashSet` can never find them!',
       },
       {
         type: 'list',
@@ -164,6 +164,13 @@ class Customer {
         body: 'That is why modern Java leans on `String`, `LocalDate`, `BigDecimal`, `List.of(...)`, and immutable `record` types: sharing an immutable reference is 100% safe and costs zero extra memory.',
       },
 
+      {
+        type: 'callout',
+        variant: 'gotcha',
+        title: 'Backend JPA / Hibernate trap: `equals()` & `hashCode()` on `@Entity`',
+        body: 'If you base `equals()` on an auto-generated DB **`id`**, saving a new entity changes `id` from `null → 42`, changing its **`hashCode()`** while inside a `HashSet`! Use a **natural immutable business key** (e.g. `sku`, `email`, `orderCode`) or return a constant class-based `hashCode()` (`getClass().hashCode()`) paired with `id != null && id.equals(other.id)` (see Spring/Hibernate entity best practices).',
+      },
+
       { type: 'heading', id: 'qa-ch23', text: 'Self-check questions' },
       {
         type: 'qa',
@@ -217,7 +224,7 @@ class Customer {
       { type: 'heading', id: 'static-vs-inner-leak', text: 'Why `static` nested classes should be your default' },
       {
         type: 'paragraph',
-        text: 'A **non-static inner class** silently stores a hidden reference (`Outer.this`) to the outer object that created it. If that inner instance outlives the outer object (stored in a cache, listener registry, or background thread), the outer object **cannot be garbage collected** — a classic hidden memory leak!',
+        text: '**Simple rule:** Make nested helper classes **`static`** by default (like `Builder`). A *non-static* inner class secretly holds onto its parent object — which can trap the parent in memory even after you think you’re done with it!',
       },
       {
         type: 'code',
@@ -301,6 +308,24 @@ Comparator<String> modern = Comparator.comparingInt(String::length);`,
         variant: 'modern',
         title: 'Java 16+ lifted static restrictions + nested interfaces',
         body: 'Since Java 16, non-static inner classes may declare `static` members freely, AND methods may declare **local `record`, `enum`, and `interface`** types. Also remember: any **nested interface** declared inside a class is **implicitly `static`** (never tied to an outer instance).',
+      },
+
+      {
+        type: 'subheading',
+        text: 'Backend usage: grouping API DTOs cleanly with nested `record`s',
+      },
+      {
+        type: 'code',
+        title: 'Static nested records organize related endpoint DTOs in one file',
+        language: 'java',
+        code: `public final class OrderDtos {
+    private OrderDtos() {}
+
+    public record CreateRequest(long customerId, String currency, long totalCents) {}
+    public record Summary(long orderId, String status, long totalCents) {}
+}
+// Usage: OrderDtos.CreateRequest req = new OrderDtos.CreateRequest(7L, "INR", 1500L);
+// Keeps package clutter low; Jackson serializes static nested records seamlessly!`,
       },
 
       { type: 'heading', id: 'qa-ch25', text: 'Self-check questions' },

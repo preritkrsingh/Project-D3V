@@ -11,7 +11,7 @@ export const LESSONS_38_39: Record<string, ChapterLesson> = {
       { type: 'heading', id: 'mutable-buffers', text: 'Mutable buffers & Compact String internals' },
       {
         type: 'paragraph',
-        text: 'Both `StringBuilder` (Java 5) and `StringBuffer` (Java 1.0) extend the package-private `AbstractStringBuilder`. Before Java 9 they stored a mutable `char[]`. Since **Java 9**, they store `byte[] value` plus a `coder` (`LATIN1` or `UTF16`), exactly like `String`. When you append a single character above `U+00FF` (like `€`, `₹`, or `🚀`), the buffer performs a one-way **coder inflation**, doubling its backing `byte[]` size in memory — even if you later delete that character! Calling `toString()` always copies the chars into an immutable `String` (and in Java 9+, if an inflated `UTF16` builder only holds Latin-1 chars left, `StringUTF16.compress` compresses the resulting `String` back to `LATIN1`, paying a scan cost).',
+        text: '**Definition:** **`StringBuilder`** is a **scratchpad for building text** efficiently. Instead of creating a brand-new `String` every time you add a word in a loop, it appends straight into one resizable buffer — then call `.toString()` at the end.',
       },
       {
         type: 'code',
@@ -49,7 +49,7 @@ export const LESSONS_38_39: Record<string, ChapterLesson> = {
       { type: 'heading', id: 'capacity-growth', text: 'Capacity growth strategy: old * 2 + 2 & VM ceiling' },
       {
         type: 'paragraph',
-        text: 'The default no-arg constructor `new StringBuilder()` allocates a **16-character** buffer. Beware the constructor traps: `new StringBuilder("hello")` allocates `16 + "hello".length()` = **21** characters (`new StringBuilder(CharSequence)` allocates `16 + seq.length()`), `new StringBuilder(0)` grows on first append to `max(0 * 2 + 2, minNeeded)`, and `new StringBuilder(100)` allocates **100**. Whenever `append()` exceeds current capacity, OpenJDK grows capacity to `max(oldCapacity * 2 + 2, minCapacityNeeded)` (capped at `SOFT_MAX_ARRAY_LENGTH = Integer.MAX_VALUE - 8` bytes for `LATIN1`, halved to `~1.07 billion` chars for `UTF16` before throwing `OutOfMemoryError`).',
+        text: 'An empty `new StringBuilder()` starts with space for **16 characters**. When it runs out of room, Java automatically roughly **doubles** its size (`old * 2 + 2`). If you already know the rough size (like `100`), pass it upfront to avoid extra copying.',
       },
       {
         type: 'diagram',
@@ -140,6 +140,22 @@ public class LoopConcatComparison {
         body: 'Outside loops, `"Hello " + user + " (#" + id + ")"` is cleaner AND faster on Java 9+ because `StringConcatFactory` emits a single exact-sized `byte[]` with zero extra `StringBuilder` allocation. Only reach for `StringBuilder` when appending **conditionally or inside a loop**. Also check Java 9+ `chars()` / `codePoints()` streams directly on `CharSequence`.',
       },
       {
+        type: 'subheading',
+        text: 'Most-used `StringBuilder` methods cheat sheet',
+      },
+      {
+        type: 'table',
+        headers: ['Method', 'What it does', 'Note / Backend usage'],
+        rows: [
+          ['`append(x)` / `append(csq, start, end)`', 'Appends at end (zero-copy slice overload!)', 'Amortized O(1); accepts primitives, `String`, `CharSequence`'],
+          ['`insert(idx, x)` / `delete(s, e)` / `deleteCharAt(i)`', 'Edits inside buffer', 'O(n) shifts tail — avoid inside tight loops'],
+          ['`replace(s, e, str)` / `setCharAt(i, ch)`', 'Overwrites slice or single char', 'In-place masking / template edits'],
+          ['`indexOf(s)` / `lastIndexOf(s)` / `substring(s, e)`', 'Searches or extracts slice', 'Returns immutable `String` copy on `substring`'],
+          ['`reverse()` / `repeat(csq, n)` (Java 21+)', 'Surrogate-safe reverse / repeated append', 'Fast padding & delimiter building'],
+          ['`setLength(0)` / `ensureCapacity(n)` / `trimToSize()`', 'Resets length, pre-allocates, shrinks array', 'Avoid caching huge `ThreadLocal` builders forever'],
+        ],
+      },
+      {
         type: 'qa',
         title: 'Self-check: StringBuilder & StringBuffer',
         items: [
@@ -185,7 +201,7 @@ public class LoopConcatComparison {
       { type: 'heading', id: 'syntax-rules', text: 'Text block syntax rules & the 3-step compile algorithm' },
       {
         type: 'paragraph',
-        text: 'A **text block** is a compile-time constant expression that produces an ordinary interned `java.lang.String` (zero runtime overhead — usable in annotations, `switch` `case` labels, and constant `+` folding!). The opening `"""` **must** be followed only by optional ASCII space (`\' \'`), tab (`\'\\t\'`), or form feed (`\'\\f\'`) (JLS §3.10.6) and an immediate line terminator — writing content on the opening line is a compile error, and `""""""` (no line break) is illegal. The shortest empty text block is two lines: `"""` followed by a newline and `"""`.',
+        text: '**Definition:** A **text block** (`"""..."""`, Java 15+) lets you write multi-line SQL, JSON, or HTML cleanly — no `\\n` or `\\"` spam! Put a line break right after the opening `"""`.',
       },
       {
         type: 'list',
@@ -316,6 +332,12 @@ public class LoopConcatComparison {
         variant: 'modern',
         title: 'String Templates status (Java 21–23+) & wire line endings',
         body: 'Java text blocks have no built-in `${expr}` interpolation (unlike JS backticks or Python f-strings). Previewed *String Templates* (`STR."..."`, **JEP 430** in Java 21, **JEP 459** in Java 22) were **withdrawn in Java 23** for redesign. Also remember text blocks always normalize line endings to `\\n`; call `.replace("\\n", "\\r\\n")` when emitting SMTP, HTTP, or RFC-4180 CRLF CSV.',
+      },
+      {
+        type: 'callout',
+        variant: 'note',
+        title: 'Backend usage: where text blocks shine daily',
+        body: 'Ideal for **Spring Data `@Query("""...""")`**, **`JdbcClient.sql("""...""")`**, GraphQL queries, startup banners, and **JUnit expected-JSON fixtures**. Never interpolate untrusted input with `.formatted()` into SQL or JSON — always bind parameters or use Jackson/Gson.',
       },
       {
         type: 'qa',

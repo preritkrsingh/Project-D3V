@@ -11,7 +11,7 @@ export const LESSONS_115_117: Record<string, ChapterLesson> = {
       { type: 'heading', id: 'gc-roots', text: 'GC Roots, reachability & generational hypothesis' },
       {
         type: 'paragraph',
-        text: 'HotSpot uses **tracing reachability** (not reference counting — so cyclic graphs `A ↔ B` are collected cleanly!). An object is live if reachable from any **GC Root**: local variables/parameters on active **thread stacks**, **`static` fields**, active **JNI references**, and monitors/classloaders. The **Weak Generational Hypothesis** observes that **90%+ of objects die young** (iterators, DTOs, temp Strings), so splitting the heap into **Young** and **Old** generations keeps pauses short!',
+        text: 'Java’s Garbage Collector finds dead objects by starting from **GC Roots** (things currently in use: local variables on thread stacks, `static` fields, and active native references) and marking everything reachable — like shaking a tree and sweeping up whatever falls off! Because it traces from roots instead of counting references, two dead objects pointing at each other (`A ↔ B`) are cleaned up effortlessly. And since **most objects die very young** (temp Strings, request DTOs, iterators), Java splits the heap into **Young** and **Old** areas so cleanup stays fast.',
       },
       {
         type: 'diagram',
@@ -54,6 +54,20 @@ public class ActiveGcInfoDemo {
         variant: 'gotcha',
         title: 'System.gc() is only a hint — and often triggers a painful Full GC!',
         body: 'Calling `System.gc()` in request handlers forces an unnecessary stop-the-world Full GC in default G1/Parallel setups. Disable accidental library calls with **`-XX:+DisableExplicitGC`** (or convert them to concurrent cycles on G1 via **`-XX:+ExplicitGCInvokesConcurrent`**).',
+      },
+      {
+        type: 'subheading',
+        text: 'Backend GC quick-picker',
+      },
+      {
+        type: 'table',
+        headers: ['Workload', 'Recommended GC', 'Flag'],
+        rows: [
+          ['Tiny CLI / 1-core `< 512 MB` container', '**Serial GC**', '`-XX:+UseSerialGC`'],
+          ['Offline batch / max CPU throughput', '**Parallel GC**', '`-XX:+UseParallelGC`'],
+          ['General REST / Spring Boot microservice', '**G1GC** (default)', '`-XX:+UseG1GC`'],
+          ['Ultra-low p99 latency (`< 1 ms` pauses)', '**Generational ZGC**', '`-XX:+UseZGC` (Java 23+)'],
+        ],
       },
       {
         type: 'qa',
@@ -99,7 +113,7 @@ public class ActiveGcInfoDemo {
       { type: 'heading', id: 'region-layout', text: 'Region-based heap layout (Eden, Survivor, Old, Humongous)' },
       {
         type: 'paragraph',
-        text: '**G1 (Garbage-First)** drops rigid contiguous Young/Old boundaries and divides the heap into ~2048 equal-sized **regions** (1–32 MB default ergonomic range; power of 2 up to **512 MB** manually via `-XX:G1HeapRegionSize` since **JDK 18**). Each region acts dynamically as **Eden**, **Survivor**, **Old**, or **Humongous** — prioritizing regions with the **most garbage first** to maximize bytes reclaimed per millisecond of pause!',
+        text: 'Imagine cleaning a huge warehouse one shelf at a time instead of shutting the whole building down. **G1 (Garbage-First)** slices your heap into thousands of equal-sized **regions** (each acting as Eden, Survivor, Old, or Humongous as needed). When it pauses to clean up, it tackles the regions with the **most garbage first** — giving you the biggest cleanup per millisecond!',
       },
       { type: 'heading', id: 'rset-card-table', text: 'Remembered Sets (RSets), Card Tables & Mixed GC' },
       {
@@ -133,6 +147,12 @@ public class ActiveGcInfoDemo {
         variant: 'gotcha',
         title: 'Setting -XX:MaxGCPauseMillis=10 too low shrinks Young gen and hurts throughput!',
         body: '`-XX:MaxGCPauseMillis` defaults to **`200 ms`**. G1 treats it as a **soft target**, shrinking the Young generation to stay under budget. Setting it unrealistically low (e.g., `5–10 ms`) forces constant tiny Young GCs, promotes short-lived garbage prematurely into Old, and destroys throughput! If you truly need **< 1 ms pauses**, switch to **Generational ZGC**.',
+      },
+      {
+        type: 'callout',
+        variant: 'note',
+        title: 'Backend tip: stream huge responses to avoid Humongous churn',
+        body: 'Serializing giant 10+ MB JSON lists or Excel exports into a single `byte[]`/`String` allocates **G1 Humongous regions** straight in Old Gen — driving GC spikes! Stream directly to the HTTP output or paginated APIs instead.',
       },
       {
         type: 'qa',
@@ -178,7 +198,7 @@ public class ActiveGcInfoDemo {
       { type: 'heading', id: 'concurrent-compaction', text: 'How ZGC achieves sub-millisecond pauses (< 1 ms)' },
       {
         type: 'paragraph',
-        text: 'Classic collectors must pause **all** application threads to move live objects and update references (so pauses grow with live heap size!). **ZGC** performs marking, relocation, and reference remapping **concurrently while your code runs** — keeping STW pauses **below ~1 ms regardless of whether your heap is 4 GB or 4 TB**!',
+        text: 'Traditional garbage collectors have to freeze your app while moving live objects around — so bigger heaps mean longer freezes. **ZGC** (and **Shenandoah**) do the moving and pointer-updating **in the background while your code keeps running**. Think of renovating an open store one aisle at a time while shoppers keep walking through: pauses stay **under 1 millisecond**, whether your heap is 4 GB or 1 TB.',
       },
       { type: 'heading', id: 'colored-pointers-brooks', text: 'ZGC vs Shenandoah techniques compared' },
       {
@@ -211,7 +231,13 @@ public class ActiveGcInfoDemo {
         type: 'callout',
         variant: 'note',
         title: 'ZGC trades slightly higher CPU & memory headroom for tiny tail latency!',
-        body: 'Because GC threads run **concurrently** with your app, give ZGC enough **heap headroom** (typically 20–30% free) so it finishes reclaiming before Eden fills up. Otherwise, application threads hit an **allocation stall** (forced to wait until GC frees memory!). Note that **Generational ZGC** (default Java 23+) drastically lowers CPU overhead compared to old single-gen ZGC.',
+        body: 'Because ZGC cleans up while your app is still creating new objects, keep **20–30% free heap headroom** so it never falls behind. If your app fills memory faster than ZGC can clear it, threads briefly wait (**allocation stall**) until space opens up.',
+      },
+      {
+        type: 'callout',
+        variant: 'tip',
+        title: 'Backend usage: when ZGC beats G1GC',
+        body: 'For standard CRUD APIs (50–200 ms SLAs), G1GC is effortless and fast. Switch to **Generational ZGC** (Java 23+) for latency-critical systems (trading, payments gateways, real-time feeds, large 32–256 GB caches) where a 100 ms STW pause breaks SLAs.',
       },
       {
         type: 'qa',

@@ -11,7 +11,7 @@ export const LESSONS_81_82: Record<string, ChapterLesson> = {
       { type: 'heading', id: 'why-gatherers', text: 'Why Stream Gatherers exist (Java 24, JEP 485)' },
       {
         type: 'paragraph',
-        text: 'Streams always let you customize **terminal** operations with `Collector`, yet **intermediate** operations were locked to a fixed JDK set (`map`, `filter`, `flatMap`, `distinct`, `sorted`). Expressing batching (`windowFixed`), rolling windows (`windowSliding`), running prefix totals (`scan`), or bounded concurrent mapping (`mapConcurrent`) forced awkward loops or custom `Spliterator`s! **Java 24 (JEP 485)** solves this with **`Stream.gather(Gatherer<T, A, R>)`** and `java.util.stream.Gatherers`.',
+        text: '**Simple idea (Java 24+):** Collectors let you customize the *end* of a stream. **Gatherers** (`stream.gather(...)`) let you customize the *middle* — giving you built-in batching (`windowFixed`), rolling windows (`windowSliding`), running totals (`scan`), and bounded parallel calls (`mapConcurrent`)!',
       },
       {
         type: 'diagram',
@@ -114,6 +114,12 @@ public class CustomDistinctByGatherer {
 }`,
       },
       {
+        type: 'callout',
+        variant: 'tip',
+        title: 'Backend usage: batching DB writes & bounded HTTP fan-out',
+        body: 'Stream Gatherers eliminate hand-written chunking loops: **`Gatherers.windowFixed(500)`** splits large imports into JDBC/Kafka batches; **`windowSliding(5)`** computes rolling error rates; **`mapConcurrent(8, id -> client.fetch(id))`** fans out up to 8 concurrent virtual-thread HTTP calls while preserving order!',
+      },
+      {
         type: 'qa',
         title: 'Self-check: Stream Gatherers (Java 24+)',
         items: [
@@ -158,7 +164,7 @@ public class CustomDistinctByGatherer {
       { type: 'heading', id: 'common-pool-sharing', text: 'ForkJoinPool.commonPool() sharing & why blocking hurts' },
       {
         type: 'paragraph',
-        text: 'All `parallelStream()` calls across the **entire JVM** share ONE global **`ForkJoinPool.commonPool()`** (sized to `Runtime.getRuntime().availableProcessors() - 1` by default!). **Never** run blocking I/O (HTTP calls, JDBC queries, `Thread.sleep`) inside a parallel stream: you will **starve every other parallel stream and `CompletableFuture.supplyAsync()`** in the whole server! Use a dedicated `ExecutorService` or Java 21+ virtual threads / `Gatherers.mapConcurrent()` for I/O.',
+        text: '**Warning:** `.parallel()` shares **one small worker pool** across your entire app. Use it **only for heavy CPU math** on large lists — **never** for HTTP calls, database queries, or `Thread.sleep()`, which block everyone else!',
       },
       { type: 'heading', id: 'when-parallel-hurts', text: 'When parallel streams help vs hurt latency' },
       {
@@ -227,6 +233,12 @@ public class ParallelStreamPitfalls {
         variant: 'tip',
         title: 'Always benchmark parallel streams with JMH!',
         body: 'Because thread scheduling, GC, and split cost depend heavily on exact data size and CPU count, **never assume `.parallel()` is faster** — measure with **JMH** before shipping!',
+      },
+      {
+        type: 'callout',
+        variant: 'gotcha',
+        title: 'Backend rule: avoid `.parallel()` in web request threads',
+        body: 'Web servers already run hundreds of concurrent requests across threads. Calling `.parallel()` inside a controller competes for the shared `ForkJoinPool.commonPool()` and hurts tail latency (p99). Reserve `.parallel()` for isolated offline batch CPU jobs — use **`Gatherers.mapConcurrent`** or a dedicated `ExecutorService` for I/O fan-out.',
       },
       {
         type: 'qa',

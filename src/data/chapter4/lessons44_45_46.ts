@@ -11,7 +11,7 @@ export const LESSONS_44_45_46: Record<string, ChapterLesson> = {
       { type: 'heading', id: 'why-not-double', text: 'Why double fails for money & constructing BigDecimal safely' },
       {
         type: 'paragraph',
-        text: 'IEEE 754 `double` stores fractions in base 2, so `0.1 + 0.2` evaluates to `0.30000000000000004`! **`BigDecimal`** represents a decimal number exactly as an arbitrary-precision integer **`unscaledValue`** paired with an integer **`scale`** (`value = unscaledValue × 10^(-scale)`). Passing a `double` directly to `new BigDecimal(double)` faithfully captures the *already corrupted* binary approximation — and `new BigDecimal(String)` rejects whitespace, underscores (`"1_000"`), and locale commas (`"1,000.00"`), while `BigDecimal.valueOf(Double.NaN)` or `Infinity` throws `NumberFormatException`!',
+        text: '**Definition:** **`BigDecimal`** stores decimals **exactly in base 10** — so `0.1 + 0.2` equals exactly **`0.3`**, never `0.30000000000000004`. **Always create it from a `String`** (`new BigDecimal("0.1")`) or `BigDecimal.valueOf(0.1)` — never `new BigDecimal(0.1)`!',
       },
       {
         type: 'code',
@@ -106,7 +106,7 @@ public class FinancialMathAndCurrency {
       { type: 'heading', id: 'equals-vs-compareto', text: 'The BigDecimal equals(), hashCode() & compareTo() trap' },
       {
         type: 'paragraph',
-        text: '`BigDecimal.equals()` (and consistent **`hashCode()`**) compares **both value AND scale** — so `new BigDecimal("1.0")` and `new BigDecimal("1.00")` are **not equal** and produce **different hash codes**! Meanwhile, `compareTo()` compares **numeric value only** (returns `0`), which Javadoc explicitly flags as *inconsistent with* `equals()`. Inside `HashSet`/`HashMap` (uses `equals`/`hashCode`) vs `TreeSet`/`TreeMap` (uses `compareTo`), duplicates behave differently!',
+        text: '**Simple rule:** **`equals()`** checks *both* value and decimal places (`1.0` ≠ `1.00`!). **`compareTo()`** checks *only* numeric value (`1.0` == `1.00`). Always use **`compareTo() == 0`** to compare money amounts!',
       },
       {
         type: 'code',
@@ -189,6 +189,22 @@ public class BigIntegerDemo {
         variant: 'gotcha',
         title: 'DoS risk: huge exponents in pow() & untrusted decimal strings',
         body: 'Calling `BigDecimal.valueOf(9).pow(999_999_999)` or parsing a 10-million-digit string can peg CPU and exhaust Heap memory. Always bound input length and exponent magnitude before running `BigDecimal`/`BigInteger` math on untrusted input, and use `*ValueExact()` (never truncating `intValue()` / `longValue()`).',
+      },
+      {
+        type: 'subheading',
+        text: 'Most-used `BigDecimal` methods & backend DB mapping',
+      },
+      {
+        type: 'table',
+        headers: ['Method / Mapping', 'What it does', 'Backend usage'],
+        rows: [
+          ['`add` / `subtract` / `multiply` / `divide(b, scale, mode)`', 'Immutable exact decimal math', 'Prices, taxes, discounts, ledger sums'],
+          ['`setScale(n, mode)` / `round(MathContext)`', 'Rounds to decimal places vs significant digits', 'Match `Currency.getDefaultFractionDigits()`'],
+          ['`compareTo(b)` / `signum()` / `min` / `max` / `abs` / `negate`', 'Scale-independent checks & bounds', 'Balance checks (`bal.compareTo(amt) >= 0`), fee caps'],
+          ['`movePointLeft(n)` / `movePointRight(n)`', 'Fast base-10 shift', 'Converting cents `long` ↔ decimal dollars'],
+          ['`stripTrailingZeros().toPlainString()`', 'Clean display without `1E+2`', 'JSON/CSV exports & receipts'],
+          ['PostgreSQL `NUMERIC(19, 4)` + JPA `@Column(precision=19, scale=4)`', 'Exact DB storage matching Java `BigDecimal`', 'Never `DOUBLE PRECISION` for financial columns!'],
+        ],
       },
       {
         type: 'qa',
@@ -382,6 +398,12 @@ public class SecureRandomToken {
         body: '`Math.random()` delegates to a single lazily initialized shared `java.util.Random` instance (contended under heavy multithreading and NOT cryptographically secure). Prefer `ThreadLocalRandom.current().nextDouble()` for general code or `SecureRandom` for security.',
       },
       {
+        type: 'callout',
+        variant: 'tip',
+        title: 'Backend usage: retry jitter & pagination page count',
+        body: 'In distributed services, avoid synchronized retry storms with **full jitter**: `long sleepMs = ThreadLocalRandom.current().nextLong(Math.min(maxMs, baseMs << attempt));`. For API pagination totals, use **`Math.ceilDiv(totalRows, pageSize)`** (Java 18+) instead of error-prone floating-point `Math.ceil((double) a / b)`.',
+      },
+      {
         type: 'qa',
         title: 'Self-check: Math & random generators',
         items: [
@@ -426,7 +448,7 @@ public class SecureRandomToken {
       { type: 'heading', id: 'optional-pipeline', text: 'Fluent Optional API: map, flatMap, filter, or & stream' },
       {
         type: 'paragraph',
-        text: '`java.util.Optional<T>` is a single-value container representing "either a non-null `T` or empty" (`Optional.empty()` returns a cached singleton — zero allocation on empty paths!). Instead of writing `if (opt.isPresent()) { return opt.get(); }` (no better than `if (x != null)`!), compose absence declaratively. For simple nullable fallbacks without pipelines, Java 9+ **`Objects.requireNonNullElse(x, fallback)`** or **`requireNonNullElseGet`** avoids allocating an `Optional` wrapper entirely!',
+        text: '**Definition:** **`Optional<T>`** is a **box that holds either one value or nothing (`empty`)**. Use it as a **method return type** when a search might find nothing — so callers handle the missing case explicitly instead of getting hit by a surprise `NullPointerException`.',
       },
       {
         type: 'code',
@@ -632,6 +654,19 @@ public class Base64VariantsDemo {
         variant: 'tip',
         title: 'Java 17+ HexFormat customization',
         body: '`HexFormat.of()` also supports `.withDelimiter(":")`, `.withPrefix("0x")`, `.withUpperCase()`, and primitive helpers `toHexDigits()` / `fromHexDigits()`. Invalid or odd-length strings passed to `parseHex()` throw `IllegalArgumentException`.',
+      },
+      {
+        type: 'subheading',
+        text: 'Backend usage map: `UUID`, `Base64` & `HexFormat`',
+      },
+      {
+        type: 'table',
+        headers: ['Utility', 'Most-used calls', 'Real backend usage'],
+        rows: [
+          ['`UUID`', '`randomUUID()`, `fromString(s)`, `getMost/LeastSignificantBits()`', 'Request correlation IDs, idempotency keys, public non-enumerable IDs'],
+          ['`Base64`', '`getUrlEncoder().withoutPadding().encodeToString(b)`, `getDecoder().wrap(in)`', 'JWT header/payload, OAuth PKCE verifiers, HTTP Basic Auth, streaming attachments'],
+          ['`HexFormat` (Java 17+)', '`HexFormat.of().formatHex(bytes)`, `parseHex(s)`', 'SHA-256 checksums, HMAC webhook signatures, trace/span IDs'],
+        ],
       },
       {
         type: 'qa',

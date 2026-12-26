@@ -11,7 +11,7 @@ export const LESSONS_54_55: Record<string, ChapterLesson> = {
       { type: 'heading', id: 'type-params-naming', text: 'Generic classes, interfaces, methods & naming conventions' },
       {
         type: 'paragraph',
-        text: 'A **generic type** (class or interface) or **generic declaration** (method or constructor) parameterizes code over one or more reference types (`T` cannot be a primitive like `int` — use `Integer`!). By universal Java convention, single uppercase letters communicate role immediately: **`E`** (Element in collections), **`K`/`V`** (Map Key/Value), **`T`** (Type), **`S`/`U`/`V`** (2nd, 3rd, 4th types), **`R`** (Return type), **`N`** (Number).',
+        text: '**Definition:** **Generics** let you put a **type label** (`<String>`, `<User>`) on classes and methods — like labeling a box *"Books Only"*. Java then catches wrong items at **compile time** instead of crashing at runtime with `ClassCastException`!',
       },
       {
         type: 'code',
@@ -121,6 +121,20 @@ public class InferenceAndShadows {
         body: 'Raw types exist *solely* for backward compatibility with pre-Java 5 bytecode (2004). **Subtle JLS §4.8 trap:** using a raw type erases *every* instance generic method on that class — even unrelated ones like `List<String> tags()` returning raw `List`! Also watch the `equals(T)` bug: defining `boolean equals(T o)` in a generic class **overloads** instead of overriding `Object.equals(Object)` (always use `@Override`). For `instanceof`, use `if (obj instanceof List<?> list)` (pattern matching: Java 16+; parameterized `instanceof List<String>` is allowed only when provably safe). And a class cannot implement both `List<String>` and `List<Integer>`, nor declare two type parameters with the same name.',
       },
       {
+        type: 'subheading',
+        text: 'Backend usage: generic archetypes you see every day',
+      },
+      {
+        type: 'table',
+        headers: ['Generic type', 'Role in backend', 'Example'],
+        rows: [
+          ['`JpaRepository<T, ID>`', 'Typed CRUD per entity + PK', '`interface OrderRepo extends JpaRepository<Order, Long>`'],
+          ['`ResponseEntity<T>`', 'HTTP status + headers + typed body', '`ResponseEntity.ok(userDto)`'],
+          ['`Page<T>` / `Slice<T>`', 'Paginated DB query wrapper', '`Page<OrderSummary> findByUserId(...)`'],
+          ['`ApiResponse<T>` / `Result<T>`', 'Consistent REST envelope or outcome', '`record ApiResponse<T>(T data, String traceId) {}`'],
+        ],
+      },
+      {
         type: 'qa',
         title: 'Self-check: Generic basics',
         items: [
@@ -165,7 +179,7 @@ public class InferenceAndShadows {
       { type: 'heading', id: 'upper-bounds', text: 'Upper bounds (<T extends ...>) & why super is forbidden on declarations' },
       {
         type: 'paragraph',
-        text: 'An **upper bound** `<T extends Number>` restricts `T` to `Number` or any subtype, letting your generic code call `doubleValue()`, `intValue()`, etc., safely. Notice Java **always uses `extends`** for type bounds — even when the bound is an **interface** (`<T extends Comparable<T>>`, NOT `implements`!). And type parameter declarations **cannot** use `super` (`<T super Integer>` is a compile error; `super` is reserved strictly for wildcards `? super T`).',
+        text: '**Definition:** An **upper bound** `<T extends Number>` means "accept `Number` or any child class (like `Integer`, `Double`)." That lets your code safely call `doubleValue()`. Note: Java **always** writes `extends`, even for interfaces like `Comparable`!',
       },
       {
         type: 'code',
@@ -296,6 +310,12 @@ public class RecursiveMax {
         variant: 'tip',
         title: 'Why not just use a Java record for flat immutable configs?',
         body: 'Self-bounded builders shine specifically for *inherited* builder hierarchies (like `Pizza` → `NyPizza` / `Calzone`, or framework DSLs). For flat non-inherited configs, a simple `record` + static factory or flat builder is much simpler and easier to read.',
+      },
+      {
+        type: 'callout',
+        variant: 'note',
+        title: 'Backend usage: bounded helpers & repository contracts',
+        body: 'Upper bounds shine in shared infrastructure helpers: `<E extends DomainEvent> void publish(E event)` (guarantees `event.occurredAt()` & `event.tenantId()`) and `<T extends Comparable<? super T>>` for generic pagination/sorting utilities. Keep bounds minimal — if you only pass `T` through unchanged, plain `<T>` is cleaner than `<T extends Object>`.',
       },
       {
         type: 'qa',

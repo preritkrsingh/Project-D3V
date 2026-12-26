@@ -11,7 +11,7 @@ export const LESSONS_73_75: Record<string, ChapterLesson> = {
       { type: 'heading', id: 'syntax-target-typing', text: 'Lambda syntax, @FunctionalInterface & target typing' },
       {
         type: 'paragraph',
-        text: 'A **lambda expression** implements a **functional interface** — any interface with exactly **one abstract method (SAM)** (it may have any number of `default`, `static`, `private`, or abstract methods redeclaring `public` `java.lang.Object` methods like `equals()`). Annotate custom ones with **`@FunctionalInterface`** so the compiler rejects accidental second abstract methods. A lambda has *no* standalone type; `javac` infers its type from the surrounding **target type** (assignment, parameter, cast, or return).',
+        text: '**Definition:** A **lambda** (`x -> x * 2`) is just a **short, nameless function** you can pass around like a value. It works anywhere Java expects an interface with **one abstract method** (like `Runnable`, `Predicate`, or `Comparator`).',
       },
       {
         type: 'code',
@@ -47,7 +47,7 @@ public class LambdaSyntaxDemo {
       { type: 'heading', id: 'effectively-final', text: 'Effectively final capture rules' },
       {
         type: 'paragraph',
-        text: 'A lambda can read enclosing **fields** (`static` or instance) freely, **but** any local variable or method parameter it captures from the enclosing method must be **`final`** or **effectively final** (assigned exactly once and never reassigned anywhere in the method — though the object it points to can still be mutated). Why? Local variables live on the thread’s **stack frame**, which may disappear before the lambda executes on another thread — so Java copies their value safely into the lambda!',
+        text: '**Simple rule:** A lambda can read nearby local variables **only if they never change** (`final` or effectively final). Why? The lambda might run later after the method finishes, so Java takes a safe **snapshot copy** of the value.',
       },
       { type: 'heading', id: 'this-vs-inner-class', text: 'this binding & variable shadowing: Lambda vs Anonymous Class' },
       {
@@ -67,6 +67,12 @@ public class LambdaSyntaxDemo {
         variant: 'modern',
         title: 'Zero .class bloat & singleton caching',
         body: 'Unlike anonymous classes, lambdas compile to an **`invokedynamic`** instruction pointing at `java.lang.invoke.LambdaMetafactory.metafactory(...)` (or `altMetafactory(...)` for serializable lambdas, marker interfaces, and intersection/bridge types). At first execution, the JVM links the call site dynamically — and for **non-capturing** lambdas (like `s -> s.length()`), returns the **exact same cached instance** on every call (zero allocation!). Note: because `invokedynamic` creates no separate class file, `lambda.getClass()` prints a synthetic `$$Lambda...` name.',
+      },
+      {
+        type: 'callout',
+        variant: 'tip',
+        title: 'Backend usage: keep lambdas short (1–5 lines)',
+        body: 'Lambdas power everyday Spring/backend templates (`transactionTemplate.execute(s -> ...)`, `retryTemplate.execute(c -> ...)`, `cache.get(key, k -> load(k))`). If a lambda grows past ~5 lines or needs comments, extract a named `private` method and pass a method reference so stack traces and code reviews stay crystal clear.',
       },
       {
         type: 'qa',
@@ -198,6 +204,21 @@ public class CheckedExceptionWrapper {
 }`,
       },
       {
+        type: 'subheading',
+        text: 'Most-used primitive functional interfaces (zero boxing)',
+      },
+      {
+        type: 'table',
+        headers: ['Interface', 'Abstract method', 'Common usage'],
+        rows: [
+          ['`IntPredicate` / `LongPredicate`', '`test(int/long)` → `boolean`', 'Numeric filtering without boxing'],
+          ['`ToIntFunction<T>` / `ToLongFunction<T>`', '`applyAsInt/Long(T)`', '`Comparator.comparingLong(Order::id)`'],
+          ['`IntFunction<R>`', '`apply(int)` → `R`', '`list.toArray(String[]::new)`'],
+          ['`IntUnaryOperator` / `IntBinaryOperator`', '`applyAsInt(...)` → `int`', 'Transforms & primitive reductions'],
+          ['`BooleanSupplier` / `LongSupplier`', '`getAsBoolean()` / `getAsLong()`', 'Lazy feature flags & monotonic timers'],
+        ],
+      },
+      {
         type: 'qa',
         title: 'Self-check: Core functional interfaces',
         items: [
@@ -294,6 +315,12 @@ public class MethodRefsDemo {
       {
         type: 'paragraph',
         text: 'If a method name has multiple overloads matching the target functional interface (e.g., `static` `Integer.toString(int)` vs instance `Integer.toString()`), `javac` can report an **ambiguous reference** error — fall back to an explicit lambda (`x -> x.toString()`). Also prefer a short lambda when a parameter name genuinely clarifies intent.',
+      },
+      {
+        type: 'callout',
+        variant: 'note',
+        title: 'Backend usage: clean DTO mapping pipelines',
+        body: 'Combine static factory methods with method refs for ultra-readable service code: `orders.stream().filter(Objects::nonNull).map(OrderSummary::from).toList()`. Watch out for `service::handle` when `service` could be `null` in tests or dynamic wiring.',
       },
       {
         type: 'qa',

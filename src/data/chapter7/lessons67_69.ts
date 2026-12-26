@@ -73,6 +73,24 @@ public class HashMapModernApi {
         body: 'Calling `new HashMap<>(100)` rounds capacity up to power-of-2 **`128`**, so it **still resizes at `96` entries** (`128 * 0.75`)! In **Java 19+**, use **`HashMap.newHashMap(100)`** (calculates `ceil(100 / 0.75) = 134` → rounds up to power-of-2 `256`). And always use immutable types (`String`, `Integer`, `UUID`, `record`) as keys so `hashCode()` never changes after insertion!',
       },
       {
+        type: 'subheading',
+        text: 'Most-used `Map<K, V>` methods cheat sheet',
+      },
+      {
+        type: 'table',
+        headers: ['Method', 'What it does', 'Backend / common usage'],
+        rows: [
+          ['`get(k)` / `getOrDefault(k, def)`', 'Reads value or fallback (if absent)', 'Counters, config lookups, DTO joins'],
+          ['`put(k, v)` / `putAll(m)` / `putIfAbsent(k, v)`', 'Inserts/overwrites (note `putIfAbsent` eager!)', 'Building lookup indexes (`Map<Long, User>`)'],
+          ['`computeIfAbsent(k, fn)` / `compute(k, fn)`', 'Lazy create / unconditional update (`null` removes)', 'Grouping into `List`/`Set` buckets'],
+          ['`merge(k, v, remapper)`', 'Combines new value with existing', 'Word/metric counters (`merge(k, 1, Integer::sum)`)'],
+          ['`replace(k, v)` / `replace(k, old, new)` / `replaceAll`', 'Updates existing entries only', 'Conditional state updates'],
+          ['`remove(k)` / `remove(k, v)`', 'Deletes by key (or exact pair)', 'Safe conditional eviction'],
+          ['`containsKey(k)` / `containsValue(v)`', 'O(1) key check / O(n) value scan', 'Use `containsKey` to distinguish missing vs `null`'],
+          ['`entrySet()` / `keySet()` / `values()` / `forEach`', 'Live views & single-pass iteration', 'Always iterate `entrySet()` / `forEach`'],
+        ],
+      },
+      {
         type: 'qa',
         title: 'Self-check: HashMap basics & views',
         items: [
@@ -116,12 +134,12 @@ public class HashMapModernApi {
       { type: 'heading', id: 'hash-perturbation', text: 'hash() bit perturbation & power-of-2 index masking' },
       {
         type: 'paragraph',
-        text: '`HashMap` always keeps `table.length` as a **power of 2** (lazily allocated on first `put()`, default `16`) so it can compute the bucket index with a single fast bitwise AND: **`(n - 1) & hash`** instead of expensive modulo `%`! Because masking ignores the upper 16 bits for small tables, `HashMap.hash(Object key)` spreads high bits downward via **`(h = key.hashCode()) ^ (h >>> 16)`** to cut collision rates.',
+        text: '**Simple idea:** **`HashMap`** stores data in numbered **buckets** (like lockers). It uses the key’s `hashCode()` to jump straight to the right locker in one step (`O(1)` average) instead of searching the whole list!',
       },
       { type: 'heading', id: 'bucket-treeification', text: 'Java 8+ bucket treeification (8 / 6 / 64)' },
       {
         type: 'paragraph',
-        text: 'Before Java 8, hash-collision DoS attacks degraded `HashMap` lookups from O(1) to **O(n)** linked lists. Since **Java 8**, when inserting the **9th** node into a bucket (`binCount >= TREEIFY_THRESHOLD - 1`, where **`TREEIFY_THRESHOLD = 8`**) *and* `table.length >=` **`MIN_TREEIFY_CAPACITY = 64`**, that bucket converts into a **Red-Black Tree** (**O(log n)** worst case! Under a good hashCode, Poisson probability of 8+ collisions is `< 10⁻⁷`). If the table is still `< 64`, `HashMap` **resizes** instead of treeifying. On removal/resize, trees convert back to linked lists at **`UNTREEIFY_THRESHOLD = 6`** (hysteresis gap avoids thrashing).',
+        text: 'If too many keys accidentally land in the **same bucket** (`8` items once the map has `64+` buckets), Java upgrades that bucket from a slow chain into a **sorted tree** — keeping lookups fast even in the worst case!',
       },
       {
         type: 'diagram',
@@ -163,6 +181,12 @@ public class HashMapModernApi {
         variant: 'gotcha',
         title: 'Why HashMap is NOT thread-safe (even with tail-insertion!)',
         body: 'Although Java 8 eliminated Java 7’s infamous infinite loop during concurrent resize, **`HashMap` is still completely unsafe across threads** — concurrent puts lose updates, corrupt tree links, or return stale nulls. Use **`ConcurrentHashMap`** for concurrent access (and note: a `TreeNode` bin orders colliding keys by `hash`, then `Comparable` if implemented, then `System.identityHashCode`).',
+      },
+      {
+        type: 'callout',
+        variant: 'tip',
+        title: 'Backend usage: pre-sizing bulk indexes & DoS awareness',
+        body: 'When indexing a DB query result (`List<User>` of size `n`) into a `Map<Long, User>`, initialize **`HashMap.newHashMap(n)`** (Java 19+) to skip repeated resizing/rehashing! Also bound untrusted JSON/query-parameter map sizes to prevent memory exhaustion.',
       },
       {
         type: 'qa',
@@ -208,7 +232,7 @@ public class HashMapModernApi {
       { type: 'heading', id: 'insertion-vs-access', text: 'Insertion order vs access order (`accessOrder = true`)' },
       {
         type: 'paragraph',
-        text: '`LinkedHashMap<K, V>` extends `HashMap<K, V>` and threads a doubly-linked list (`before`, `after`) through every entry. By default (`accessOrder = false`), iteration follows **insertion order**. Pass **`accessOrder = true`** to the 3-arg constructor `new LinkedHashMap<>(cap, 0.75f, true)`, and every **`get()`**, **`put()`**, **`merge()`**, or `compute*()` moves that entry to the **tail** (most-recently-used position)! Note `removeEldestEntry()` is called per entry on `putAll()`, **not** when updating an existing key via `put()`.',
+        text: '**Definition:** **`LinkedHashMap`** is a `HashMap` that **remembers order**. By default it keeps **insertion order**. Pass `true` for `accessOrder`, and every `get()` moves that item to the back — giving you an easy **LRU (least-recently-used) cache**!',
       },
       { type: 'heading', id: 'lru-cache-pattern', text: 'Bounded LRU cache via removeEldestEntry()' },
       {
@@ -255,6 +279,12 @@ public class SimpleLruCache {
         variant: 'gotcha',
         title: 'In accessOrder=true mode, even get() is a structural mutation!',
         body: 'Because `get()` relinks the doubly-linked list (and increments `modCount`, throwing `CME` even single-threaded if called while iterating!), **concurrent `get()` calls without locking corrupt `LinkedHashMap`!** (A read lock is NOT enough — use an exclusive lock or `Collections.synchronizedMap`.) For real production caches needing TTL, size weights, async refresh, and lock-free concurrency, use **Caffeine** instead of hand-rolling `LinkedHashMap`.',
+      },
+      {
+        type: 'callout',
+        variant: 'note',
+        title: 'Backend note: JSON ordering & real production caches',
+        body: 'Jackson deserializes generic JSON objects into **`LinkedHashMap`** by default to preserve field order. For real server caches (TTL, size bounds, hit-rate metrics, concurrent reads), always use **Caffeine** (`Caffeine.newBuilder().maximumSize(10_000).expireAfterWrite(...).build()`) instead of a synchronized `LinkedHashMap`.',
       },
       {
         type: 'qa',

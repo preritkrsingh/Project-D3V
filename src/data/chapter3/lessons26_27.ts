@@ -11,7 +11,7 @@ export const LESSONS_26_27: Record<string, ChapterLesson> = {
       { type: 'heading', id: 'why-wrappers', text: 'Why wrapper classes exist & the 8 pairs' },
       {
         type: 'paragraph',
-        text: 'Java generics (`List<T>`, `Map<K, V>`, `Optional<T>`) and `Object`-typed APIs cannot hold raw primitives directly until Project Valhalla value types arrive. The JDK therefore provides one immutable, `final` wrapper class in `java.lang` for each of the 8 primitives.',
+        text: '**Definition:** A **wrapper class** (like `Integer` for `int`) puts a primitive value inside an object box so it can go into `List<Integer>`, `Map`, or hold `null`. **Careful:** comparing two `Integer`s with `==` checks box addresses — always use **`.equals()`**!',
       },
       {
         type: 'table',
@@ -36,7 +36,7 @@ export const LESSONS_26_27: Record<string, ChapterLesson> = {
       { type: 'heading', id: 'caching-identity', text: 'Autoboxing cache & the == vs equals() trap' },
       {
         type: 'paragraph',
-        text: 'When Java autoboxes an `int` to `Integer`, the compiler emits `Integer.valueOf(x)` — never the deprecated `new Integer(x)` constructor (deprecated for removal since Java 9 / Java 16). `valueOf` returns cached flyweight instances for `-128..127`, making `==` appear to work for small numbers and fail silently at `128`.',
+        text: '**Autoboxing** automatically converts `int` → `Integer` when needed. Java reuses cached boxes for numbers **`-128` to `127`** only — so `==` works by luck at `127` and breaks silently at `128`!',
       },
       {
         type: 'diagram',
@@ -230,6 +230,12 @@ public class UnboxingTraps {
 }`,
       },
       {
+        type: 'callout',
+        variant: 'note',
+        title: 'Backend usage: primitive vs wrapper in DTOs, JSON & JPA',
+        body: 'Use **primitives** (`long`, `int`, `boolean`) for always-present fields (counters, flags, loop sums) — zero allocation and never `null`. Use **wrappers** (`Long`, `Integer`, `Boolean`) when **`null` has meaning**: unset JSON PATCH fields, nullable DB foreign keys (`parentId`), or JPA unsaved entity IDs (`null` before `INSERT`, unlike `0L`!). Also know `Integer.max/min/sum` and `Boolean.logicalAnd/Or/Xor` for clean method refs (`list.stream().reduce(0, Integer::sum)`).',
+      },
+      {
         type: 'qa',
         title: 'Self-check: Wrappers & autoboxing',
         items: [
@@ -271,7 +277,7 @@ public class UnboxingTraps {
       { type: 'heading', id: 'enum-anatomy', text: 'What an enum compiles to & singleton guarantees' },
       {
         type: 'paragraph',
-        text: 'Every `enum` implicitly extends `java.lang.Enum<E>` (so it cannot extend another class, and it is effectively `final` unless constants declare bodies). Enum constructors are always `private` — declaring one `public` or `protected` is a compile error. Nested enums inside classes are implicitly `static`, and Java 16+ also permits local enums inside methods. Unlike manual singleton classes, enums natively block reflection (`Constructor.newInstance` throws `IllegalArgumentException`), cloning (`final clone()` throws `CloneNotSupportedException`), finalization (`final finalize()`), and serialization duplication.',
+        text: '**Definition:** An **`enum`** is a **fixed list of named constants** (like `PENDING`, `PAID`, `CANCELLED`). Each constant is a real Java object, so it can carry fields and methods — way safer than plain strings or `int` codes!',
       },
       {
         type: 'code',
@@ -457,6 +463,21 @@ public enum OrderState {
         variant: 'modern',
         title: 'Enums with Java 21+ switch & qualified names',
         body: 'In Java 21+, `switch` over an `enum` is exhaustive without a `default` branch — adding a new constant breaks compilation at every switch site that forgot to handle it. In pattern switches, qualified enum constants (like `case Color.RED ->`) are allowed (Java 8–20 only permitted unqualified `case RED:`), enabling a single switch over multiple enums implementing a shared `sealed interface`.',
+      },
+      {
+        type: 'subheading',
+        text: 'Most-used `EnumSet` methods & backend persistence rules',
+      },
+      {
+        type: 'table',
+        headers: ['Method / Annotation', 'What it does', 'Backend usage'],
+        rows: [
+          ['`EnumSet.of(A, B)` / `noneOf(E.class)`', 'Creates compact bitmask `Set<E>`', 'Roles, feature flags, allowed workflow transitions'],
+          ['`EnumSet.allOf(E.class)` / `range(A, C)`', 'All constants or inclusive declaration slice', 'Validation sets & ordered tiers'],
+          ['`EnumSet.complementOf(set)`', 'All constants NOT in `set`', 'Denied permissions / remaining states'],
+          ['`@Enumerated(EnumType.STRING)` (JPA)', 'Persists enum `name()` as text column', '**Never** default `ORDINAL` — reordering breaks DB rows!'],
+          ['`@JsonValue` / `@JsonCreator` (Jackson)', 'Maps stable wire code (e.g. `"in_progress"`)', 'Decouples API JSON from Java constant names'],
+        ],
       },
       {
         type: 'qa',

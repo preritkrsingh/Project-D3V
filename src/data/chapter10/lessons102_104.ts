@@ -11,7 +11,7 @@ export const LESSONS_102_104: Record<string, ChapterLesson> = {
       { type: 'heading', id: 'pool-routing', text: 'ThreadPoolExecutor sizing & queue routing rules' },
       {
         type: 'paragraph',
-        text: 'Creating a new OS platform thread costs ~1 MB stack memory and expensive kernel setup. **`ThreadPoolExecutor`** reuses worker threads and routes incoming tasks through four strict steps — click through each stage below to avoid the infamous unbounded-queue OOM trap!',
+        text: '**Simple rule:** Don’t spawn a brand-new `Thread` for every task — reuse a **thread pool** (`ExecutorService`), **always use a bounded queue** (so memory can’t blow up), and shut it down cleanly when your app stops.',
       },
       {
         type: 'diagram',
@@ -69,6 +69,22 @@ public class ExecutorPoolDemo {
         variant: 'modern',
         title: 'ExecutorService extends AutoCloseable in Java 19+!',
         body: 'In **Java 19+**, you can write `try (var exec = Executors.newVirtualThreadPerTaskExecutor()) { ... }` — exiting the block calls `shutdown()` and waits until all submitted tasks complete. Always pass a custom **`ThreadFactory`** to give workers meaningful names and attach an **`UncaughtExceptionHandler`** (note: uncaught exceptions in `execute()` hit `UncaughtExceptionHandler`, while `submit()` captures them inside the `Future` until `get()` is called!). For **CPU-bound** pools, size around `availableProcessors()`; for **blocking I/O**, prefer virtual threads!',
+      },
+      {
+        type: 'subheading',
+        text: 'Most-used `ExecutorService` & `Future` methods',
+      },
+      {
+        type: 'table',
+        headers: ['Method', 'What it does', 'Backend usage'],
+        rows: [
+          ['`execute(Runnable)` / `submit(Callable|Runnable)`', 'Fire-and-forget vs returns `Future<V>`', 'Async jobs & parallel calls'],
+          ['`invokeAll(tasks[, timeout, unit])`', 'Runs all and waits for completion', 'Parallel batch fan-out'],
+          ['`invokeAny(tasks[, timeout, unit])`', 'Returns first successful result & cancels rest', 'Hedged replica queries'],
+          ['`shutdown()` / `awaitTermination` / `shutdownNow()`', 'Two-step graceful stop', 'Spring bean `@PreDestroy` cleanup'],
+          ['`future.get([timeout, unit])` / `cancel(true)`', 'Blocks for result / cancels task', 'Always pass a timeout in prod!'],
+          ['`future.state()` / `resultNow()` (Java 19+)', 'Non-blocking status & value', 'Clean inspection after `allOf` / `join`'],
+        ],
       },
       {
         type: 'qa',
@@ -175,6 +191,12 @@ public class ForkJoinSumDemo {
         body: 'The shared `ForkJoinPool.commonPool()` defaults to **`Runtime.getRuntime().availableProcessors() - 1`** threads (minimum 1). Running JDBC, HTTP, or `Thread.sleep()` inside `RecursiveTask` or `parallelStream()` starves the entire JVM. If you *must* block inside `commonPool()`, wrap the call with the public **`ForkJoinPool.ManagedBlocker`** API (lets the pool spawn compensation threads) — though a dedicated `ExecutorService` or **virtual threads** is usually cleaner. To wait for async common-pool tasks without shutting it down, call **`ForkJoinPool.commonPool().awaitQuiescence(timeout, unit)`**.',
       },
       {
+        type: 'callout',
+        variant: 'note',
+        title: 'Backend usage: isolate heavy CPU jobs',
+        body: 'Reserve `ForkJoinPool` for offline/batch CPU-heavy workloads (image resizing, large numeric rollups). Avoid saturating `commonPool()` from web controllers — keep request threads fast and isolated.',
+      },
+      {
         type: 'qa',
         title: 'Self-check: ForkJoinPool & work stealing',
         items: [
@@ -218,7 +240,7 @@ public class ForkJoinSumDemo {
       { type: 'heading', id: 'async-executors', text: 'supplyAsync() & choosing the right executor' },
       {
         type: 'paragraph',
-        text: 'A plain `CompletableFuture.supplyAsync(fn)` runs on **`ForkJoinPool.commonPool()`** — great for short CPU tasks, **dangerous for blocking HTTP/DB I/O**! Always pass a dedicated **`Executor`** (`supplyAsync(fn, ioExecutor)`) for I/O. Watch the **executor inheritance trap**: 1-arg `*Async(fn)` methods (like `thenApplyAsync(fn)`) do **NOT** inherit `ioExecutor` — they revert to **`ForkJoinPool.commonPool()`** unless you pass `ioExecutor` explicitly to every `*Async(fn, ioExecutor)` call! Non-Async variants (`thenApply`) run on whichever thread completed the previous stage (or the caller if already complete).',
+        text: '**Simple rule:** **`CompletableFuture`** lets you run tasks in the background and **chain what happens next** (no waiting with blocking `.get()`!). Always pass your own `Executor` for HTTP/DB calls — the default pool is tiny and shared across the whole JVM!',
       },
       { type: 'heading', id: 'composition-demo', text: 'thenApply vs thenCompose, thenCombine, allOf & orTimeout' },
       {
@@ -271,6 +293,23 @@ public class CompletableFutureDemo {
         variant: 'gotcha',
         title: 'Always attach a timeout & remember join() wraps exceptions in CompletionException!',
         body: 'In Java 8–25, **`allOf(f1, f2)` returns `CompletableFuture<Void>`** — collect results individually via `f1.join()`, `f2.join()` *after* `allOf.join()`. Calling `cf.get()` throws checked `ExecutionException`; calling `cf.join()` throws unchecked `CompletionException`. Also note in **Java 21+**, simple fan-out/fan-in I/O is often much cleaner with **Virtual Threads / Structured Concurrency**!',
+      },
+      {
+        type: 'subheading',
+        text: 'Most-used `CompletableFuture` methods cheat sheet',
+      },
+      {
+        type: 'table',
+        headers: ['Method', 'Role', 'Note'],
+        rows: [
+          ['`supplyAsync(fn, exec)` / `runAsync(r, exec)`', 'Starts async task', 'Always pass custom `Executor` for I/O!'],
+          ['`completedFuture(val)` / `failedFuture(ex)` (J9+)', 'Already-completed future', 'Unit tests & cached fast paths'],
+          ['`thenApply` / `thenAccept` / `thenRun`', 'Map / consume / run after', 'Use `*Async(..., exec)` if switching thread'],
+          ['`thenCompose` / `thenCombine`', 'Chain dependent / merge 2 independent', '`flatMap` vs parallel pair merge'],
+          ['`allOf(f1, f2)` / `anyOf(f1, f2)`', 'Wait all / race first', '`allOf` returns `Void` — read each `f.join()`'],
+          ['`exceptionally` / `handle` / `whenComplete`', 'Recover / transform / observe', '`whenComplete` never alters result'],
+          ['`orTimeout(t, unit)` / `completeOnTimeout(v, t, unit)`', 'Bound wait time (Java 9+)', 'Mandatory on external HTTP/RPC calls'],
+        ],
       },
       {
         type: 'qa',

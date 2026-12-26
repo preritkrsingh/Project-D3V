@@ -11,7 +11,7 @@ export const LESSONS_03_04: Record<string, ChapterLesson> = {
       { type: 'heading', id: 'why-variables-first', text: 'Why variables come before data types' },
       {
         type: 'paragraph',
-        text: 'Before memorizing Java’s data types, you need a crisp picture of **where values live** and **how programs name them**. A **variable** is a named storage slot in memory with three fixed properties: a **name** (identifier), a **type** (what shape of data fits inside the slot — covered deeply in Lesson 4), and a **scope/lifetime** (where in your code the slot exists and when it is destroyed).',
+        text: '**Definition:** A **variable** is a **labeled box** in memory that holds one value. Every box has a **name** (label), a **type** (what fits inside), and a **scope** (where in your code you can open it).',
       },
       {
         type: 'code',
@@ -122,7 +122,7 @@ System.out.println(maxScore);  // 100`,
       { type: 'heading', id: 'definite-assignment', text: 'Definite assignment (why locals have no defaults)' },
       {
         type: 'paragraph',
-        text: 'Reading an uninitialized local variable is almost always a bug. Instead of silently giving local variables `0` (like fields), `javac` performs **definite assignment flow analysis**: it refuses to compile unless *every possible execution path* assigns a value before the variable is read.',
+        text: 'Java refuses to let you read a local variable before you put a value inside it. Think of it as the compiler catching an **empty box** before your program runs and crashes with nonsense.',
       },
       {
         type: 'code',
@@ -209,7 +209,7 @@ System.out.println(tier);            // Gold (now locked permanently)
       { type: 'heading', id: 'local-var-inference', text: 'Local variable type inference with `var` (Java 10+)' },
       {
         type: 'paragraph',
-        text: 'Since **Java 10**, local variables initialized immediately can use **`var`** instead of repeating an obvious type name on the left side. **Java is still 100% statically and strongly typed**: `javac` infers the exact fixed type once at compile time from the right-hand initializer expression. No type info is lost and zero runtime overhead is added.',
+        text: '**Definition:** `var` lets Java **figure out a local variable’s type automatically** from the value on the right side. Java is still strictly typed — once `var count = 42;` becomes an `int`, it stays an `int` forever.',
       },
       {
         type: 'code',
@@ -236,6 +236,13 @@ var active = true;              // inferred as boolean
         variant: 'tip',
         title: 'Style guideline: optimize for the reader, not keystrokes',
         body: 'Use `var` when the type is **already obvious from the right side** (`var builder = new StringBuilder();`) or painfully verbose in generic types. Avoid `var` when it hides an important distinction (`var result = compute();` — is `result` an `int`, `long`, `double`, or `Optional`?).',
+      },
+
+      {
+        type: 'callout',
+        variant: 'gotcha',
+        title: 'Backend rule: avoid mutable `static` fields & stateful singletons',
+        body: 'In web backends (Spring Boot, Servlets, Netty), **hundreds of threads share one JVM**. A mutable `static` counter or field (`static User currentUser;`) causes **race conditions and cross-user data leaks**! Keep `static` strictly for immutable constants (`static final`), and use **`ThreadLocal`** or **`ScopedValue`** (Java 25, preferred with virtual threads) for per-request context like trace IDs.',
       },
 
       { type: 'heading', id: 'self-check-ch3', text: 'Self-check questions' },
@@ -282,17 +289,13 @@ var active = true;              // inferred as boolean
       { type: 'heading', id: 'two-worlds-of-types', text: 'Static, strong typing & Java’s two type worlds' },
       {
         type: 'paragraph',
-        text: 'Now that you understand a variable is a named storage slot, the next question is: **what kinds of values fit inside that slot?** Java is both **statically typed** (every variable’s type is checked by `javac` before the program ever runs) and **strongly typed** (you cannot silently treat a `String` as an `int`, or an `int` as a `boolean` — unlike C where `0` acts as `false`).',
-      },
-      {
-        type: 'paragraph',
-        text: 'Java partitions every type into two fundamentally different worlds:',
+        text: '**Definition:** Every variable in Java has a fixed **data type** checked before running (so you can’t accidentally add text to a number). Java splits types into two simple groups:',
       },
       {
         type: 'list',
         items: [
-          '**Primitive types (exactly 8)**: store the **actual raw value bits directly** inside the variable slot (stack frame or inside an object field). Fixed bit width across *all* OS/CPU architectures — no 32-bit vs 64-bit `int` surprises! Cannot be `null`.',
-          '**Reference types (everything else — `String`, arrays, classes, records, interfaces)**: store a **reference (pointer/handle)** leading to an object allocated on the Heap, or `null` if pointing to nothing.',
+          '**Primitive types (8 total)**: store the **actual value directly** in the box (like writing `42` on a sticky note). Fixed size everywhere and never `null`.',
+          '**Reference types (objects, arrays, `String`)**: store the **address** pointing to the real object in memory (like a house address written on the sticky note). Can be `null` (pointing nowhere).',
         ],
       },
       {
@@ -378,7 +381,7 @@ double weight = 72.5;        // double is default ('d' suffix optional)
       { type: 'heading', id: 'twos-complement', text: 'Under the hood: two’s complement & silent overflow' },
       {
         type: 'paragraph',
-        text: 'All Java integer primitives except `char` are **signed** and stored using **two’s complement** representation. The most significant bit (MSB) acts as the sign bit (`0` = non-negative, `1` = negative). To negate any number, flip all bits and add `1`. That eliminates `-0` and lets the CPU reuse the exact same adder circuitry for addition and subtraction — which is why `Byte.MIN_VALUE` (`-128`) has magnitude 1 larger than `Byte.MAX_VALUE` (`+127`).',
+        text: 'Whole numbers in Java have a **fixed maximum and minimum**, like a **car odometer**: go 1 past the maximum (`Integer.MAX_VALUE`), and it silently flips around to the smallest negative number without throwing an error!',
       },
       {
         type: 'diagram',
@@ -405,7 +408,7 @@ try {
       { type: 'heading', id: 'ieee-754', text: 'Under the hood: IEEE 754 floating-point pitfalls' },
       {
         type: 'paragraph',
-        text: 'Computers store `float` and `double` in **base 2** (sign bit + biased exponent + fraction/mantissa), not base 10. Just as `1/3` repeats forever in base 10 (`0.3333...`), simple decimal fractions like **`0.1`** and **`0.2`** repeat forever in binary — so storing them rounds slightly!',
+        text: 'Computers store decimal numbers (`float`, `double`) in **binary (base 2)**. Just like `1/3` never ends cleanly in base 10 (`0.3333...`), `0.1` and `0.2` don’t end cleanly in binary — so `0.1 + 0.2` gives `0.30000000000000004`. **Never use `double` for money** — use `BigDecimal` or integer cents!',
       },
       {
         type: 'code',
@@ -484,6 +487,25 @@ System.out.println(Integer.toBinaryString(42));       // "101010"
 System.out.println(Integer.parseInt("FF", 16));       // 255
 System.out.println(Integer.compare(10, 20));          // -1 (no subtraction overflow!)
 System.out.println(Double.isInfinite(1.0 / 0.0));     // true`,
+      },
+
+      {
+        type: 'table',
+        headers: ['Most-used wrapper method', 'What it does', 'Backend / API usage'],
+        rows: [
+          ['`Integer.parseInt(s)` / `Long.parseLong(s)`', 'Parses `String` → primitive (`NumberFormatException` if invalid)', 'Parse path/query IDs; map failure to HTTP `400`'],
+          ['`Integer.valueOf(s)` / `Long.valueOf(s)`', 'Parses `String` → boxed wrapper (caches `-128..127`)', 'DTO/Map keys & nullable fields'],
+          ['`Integer.compare(a, b)` / `Long.compare(a, b)`', 'Overflow-safe `-1 / 0 / 1` comparator', 'Sorting IDs/timestamps (never `a - b`!)'],
+          ['`Double.parseDouble(s)`', 'Parses decimal text → `double`', 'Non-financial metrics/coords (validate `Double.isFinite`)'],
+          ['`Boolean.parseBoolean(s)`', 'Returns `true` **only** for `"true"` (case-insensitive)', 'Env/config flags (`"yes"` or `"1"` silently become `false`!)'],
+          ['`Integer.parseUnsignedInt` / `Long.toUnsignedString`', 'Unsigned 32/64-bit parsing & display', 'Checksums, bitsets, binary protocol fields'],
+        ],
+      },
+      {
+        type: 'callout',
+        variant: 'note',
+        title: 'Backend rule: `long` for IDs, `BigDecimal` / cents for money',
+        body: 'Database `BIGINT` primary keys map to **`long`/`Long`** (never `int`, which overflows at 2.1B rows!). Prices, balances, and tax rates must use **`BigDecimal`** (with `String` constructor) or `long` minor units (cents/paise) — never `float`/`double`.',
       },
 
       { type: 'heading', id: 'self-check-ch4', text: 'Self-check questions' },

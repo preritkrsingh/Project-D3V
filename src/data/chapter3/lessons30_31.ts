@@ -147,7 +147,7 @@ export const LESSONS_30_31: Record<string, ChapterLesson> = {
       { type: 'heading', id: 'switch-evolution', text: 'From Java 14 switch expressions to Java 21 pattern switch' },
       {
         type: 'paragraph',
-        text: 'A modern `switch` can match on **any reference type**, bind pattern variables, accept explicit `case null`, filter matches using `when` guards, and match qualified enum constants. Combined with arrow syntax (`->`), there is zero accidental fall-through and the switch can return a value directly.',
+        text: '**Definition:** Modern `switch` can **check an object’s type directly** (not just numbers or strings), handle `case null` safely, and add extra conditions with `when` — no clunky `if/else instanceof` chains!',
       },
       {
         type: 'diagram',
@@ -235,6 +235,25 @@ public class QualifiedEnumSwitch {
         variant: 'modern',
         title: 'Java 23–25 preview: Primitive types in patterns & switch (JEP 455 / 488 / 507)',
         body: 'In Java 25 LTS (3rd Preview, `--enable-preview`), pattern matching extends to primitive types directly: `case int i when i >= 0 ->` inside `switch (longValue)` performs an exact lossless range check without manual casting, and `boolean`, `float`, `double`, `long` selectors work seamlessly inside `switch`.',
+      },
+      {
+        type: 'code',
+        title: 'Backend usage: mapping sealed service outcomes to HTTP status codes',
+        language: 'java',
+        code: `sealed interface LoginResult {
+    record Success(String jwt) implements LoginResult {}
+    record InvalidCredentials() implements LoginResult {}
+    record AccountLocked(long retryAfterSeconds) implements LoginResult {}
+}
+
+static int toHttpStatus(LoginResult result) {
+    return switch (result) {
+        case LoginResult.Success _ -> 200;
+        case LoginResult.InvalidCredentials _ -> 401;
+        case LoginResult.AccountLocked(var secs) when secs > 0 -> 429;
+        case LoginResult.AccountLocked _ -> 403;
+    };
+}`,
       },
       {
         type: 'qa',

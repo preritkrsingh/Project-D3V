@@ -11,7 +11,7 @@ export const LESSONS_121_122: Record<string, ChapterLesson> = {
       { type: 'heading', id: 'class-lookup', text: '3 ways to obtain Class<?> & metadata inspection' },
       {
         type: 'paragraph',
-        text: 'Obtain a `Class<?>` via **(1) `String.class`** (type-safe compile-time literal, does *not* trigger `<clinit>`), **(2) `obj.getClass()`** (runtime concrete type), or **(3) `Class.forName("com.foo.Bar")`** (dynamic name lookup; triggers static initialization unless you pass `false` via `Class.forName(name, false, loader)`).',
+        text: '**Reflection** is like an X-ray machine for your code: it lets frameworks (Spring, Jackson, Hibernate) look inside any class, read its fields, and call its methods *while the program is running*. You can grab a `Class<?>` object in 3 ways: `String.class` (known at compile time; does not run `static {}`), `obj.getClass()` (from an existing object), or `Class.forName("com.foo.Bar")` (from a text name; pass `false` to the 3-arg overload to skip running `static {}`).',
       },
       { type: 'heading', id: 'reflection-demo', text: 'Inspecting fields, methods & constructors safely' },
       {
@@ -61,7 +61,22 @@ public class ReflectionBasicsDemo {
         type: 'callout',
         variant: 'gotcha',
         title: 'setAccessible(true) throws InaccessibleObjectException across closed modules!',
-        body: 'In **Java 16 (JEP 396)** `--illegal-access` switched to `deny`, and **Java 17 (JEP 403)** strongly encapsulated JDK internals: calling `setAccessible(true)` on a private member inside any unopened named module throws **`InaccessibleObjectException`** unless opened explicitly via `--add-opens java.base/java.lang=ALL-UNNAMED`. Note also that `Method.invoke()` wraps target exceptions in **`InvocationTargetException`**. Reflection is slower than direct calls due to lookup, boxing, and visibility checks — **cache `Method`/`Constructor` objects**, or prefer **`MethodHandle`** / compile-time APT in hot paths!',
+        body: 'In modern Java (17+), built-in JDK classes are locked down by default. Calling `setAccessible(true)` on a private field inside a closed module throws `InaccessibleObjectException` unless you explicitly allow it with `--add-opens`. Also remember two basics: `Method.invoke()` wraps thrown errors inside `InvocationTargetException`, and reflection is slower than a normal call — so **cache** `Method` / `Constructor` lookups instead of re-fetching them inside a loop.',
+      },
+      {
+        type: 'subheading',
+        text: 'Most-used Reflection methods & backend frameworks',
+      },
+      {
+        type: 'table',
+        headers: ['Method', 'What it does', 'Backend framework use'],
+        rows: [
+          ['`Class.forName(name)` / `obj.getClass()`', 'Loads class / gets runtime `Class<?>`', 'Plugin & JDBC driver discovery'],
+          ['`getDeclaredConstructor(...).newInstance(...)`', 'Instantiates class dynamically', 'Spring bean & Jackson DTO creation'],
+          ['`getMethod` / `getDeclaredMethod` → `invoke`', 'Looks up & invokes method', 'REST controller handler dispatch'],
+          ['`getDeclaredField` → `get` / `set`', 'Reads/writes field values', 'ORM hydration & JSON binding'],
+          ['`isAnnotationPresent(A.class)` / `getAnnotation(A.class)`', 'Inspects runtime annotations', 'Scanning `@Service`, `@Entity`, `@GetMapping`'],
+        ],
       },
       {
         type: 'qa',
@@ -107,7 +122,7 @@ public class ReflectionBasicsDemo {
       { type: 'heading', id: 'retention-policies', text: '@Retention: SOURCE vs CLASS vs RUNTIME' },
       {
         type: 'paragraph',
-        text: 'An annotation’s **`@Retention`** policy decides how long it survives — click each stage below to see where tools read it! **Classic trap:** the **default** retention if you omit `@Retention` is **`CLASS`**, NOT `RUNTIME` (so `getAnnotation()` returns `null` at runtime!).',
+        text: 'Think of an **annotation** (like `@Override` or `@Service`) as a sticky note stuck onto a class, method, or field. **`@Retention`** decides how long that sticky note stays attached: only while compiling (`SOURCE`), inside the `.class` file (`CLASS`), or still visible while the app is running (`RUNTIME`). **Easy trap:** if you forget `@Retention`, Java defaults to `CLASS` — so reflection cannot see it at runtime!',
       },
       {
         type: 'diagram',
@@ -172,6 +187,21 @@ public class CustomAnnotationsDemo {
         variant: 'gotcha',
         title: 'Annotation elements cannot be null — and @Inherited ignores interfaces!',
         body: 'Annotation attribute types are strictly limited to **primitives, `String`, `Class<?>`, enums, other annotations, and 1D arrays** of those — **`null` is forbidden** as a default or assigned value! Also remember: if you use `@Repeatable`, calling `m.getAnnotation(Tag.class)` when **2+ `@Tag`s** are present returns **`null`** because `javac` wraps them in `@Tags`! Always use **`getAnnotationsByType(Tag.class)`**.',
+      },
+      {
+        type: 'subheading',
+        text: 'Everyday backend annotations (`@Retention` & purpose)',
+      },
+      {
+        type: 'table',
+        headers: ['Annotation', 'Retention', 'Backend role'],
+        rows: [
+          ['`@Override`, `@SuppressWarnings`, `@Deprecated`', '`SOURCE` / `RUNTIME`', 'Compiler safety & API deprecation warnings'],
+          ['`@Service`, `@RestController`, `@Transactional`, `@Bean`', '`RUNTIME`', 'Spring component scanning, routing, AOP proxies'],
+          ['`@Entity`, `@Table`, `@Id`, `@Column`', '`RUNTIME`', 'JPA/Hibernate object-relational mapping'],
+          ['`@Valid`, `@NotBlank`, `@Size`, `@Positive`', '`RUNTIME`', 'Request DTO Bean Validation (`400 Bad Request`)'],
+          ['`@JsonProperty`, `@JsonIgnore`, `@JsonFormat`', '`RUNTIME`', 'Jackson JSON field mapping & formatting'],
+        ],
       },
       {
         type: 'qa',
