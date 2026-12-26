@@ -344,12 +344,116 @@ function tokenizeBash(code: string): CodeToken[] {
   return tokens;
 }
 
+const SQL_KEYWORDS = new Set([
+  'add', 'all', 'alter', 'and', 'as', 'asc', 'begin', 'between', 'by', 'cascade',
+  'case', 'check', 'column', 'commit', 'conflict', 'constraint', 'create', 'cross',
+  'current', 'database', 'default', 'delete', 'desc', 'distinct', 'do', 'drop',
+  'else', 'end', 'except', 'exists', 'false', 'fetch', 'filter', 'first', 'foreign',
+  'from', 'full', 'generated', 'grant', 'group', 'having', 'identity', 'if', 'in',
+  'index', 'inner', 'insert', 'intersect', 'into', 'is', 'join', 'key', 'left',
+  'like', 'limit', 'merge', 'natural', 'no', 'not', 'nothing', 'null', 'nulls',
+  'offset', 'on', 'only', 'or', 'order', 'outer', 'over', 'partition', 'primary',
+  'range', 'recursive', 'references', 'rename', 'restrict', 'returning', 'revoke',
+  'right', 'rollback', 'row', 'rows', 'savepoint', 'schema', 'select', 'set', 'table',
+  'then', 'to', 'transaction', 'trigger', 'true', 'truncate', 'union', 'unique',
+  'update', 'using', 'values', 'view', 'when', 'where', 'with',
+]);
+
+const SQL_TYPES = new Set([
+  'bigint', 'bool', 'boolean', 'char', 'date', 'decimal', 'double', 'float', 'int',
+  'integer', 'json', 'jsonb', 'numeric', 'real', 'serial', 'smallint', 'text', 'time',
+  'timestamp', 'timestamptz', 'uuid', 'varchar',
+]);
+
+function tokenizeSql(code: string): CodeToken[] {
+  const tokens: CodeToken[] = [];
+  const lines = code.split('\n');
+
+  lines.forEach((line, lineIdx) => {
+    if (lineIdx > 0) pushToken(tokens, 'plain', '\n');
+    let i = 0;
+
+    while (i < line.length) {
+      const ch = line[i];
+
+      if (ch === '-' && line[i + 1] === '-') {
+        pushToken(tokens, 'comment', line.slice(i));
+        break;
+      }
+
+      if (ch === '/' && line[i + 1] === '*') {
+        const end = line.indexOf('*/', i + 2);
+        const sliceEnd = end === -1 ? line.length : end + 2;
+        pushToken(tokens, 'comment', line.slice(i, sliceEnd));
+        i = sliceEnd;
+        continue;
+      }
+
+      if (ch === "'" || ch === '"') {
+        const quote = ch;
+        let j = i + 1;
+        while (j < line.length) {
+          if (line[j] === quote && line[j + 1] === quote) {
+            j += 2;
+            continue;
+          }
+          if (line[j] === quote) {
+            j++;
+            break;
+          }
+          j++;
+        }
+        pushToken(tokens, 'string', line.slice(i, j));
+        i = j;
+        continue;
+      }
+
+      if (/[A-Za-z_]/.test(ch)) {
+        let j = i + 1;
+        while (j < line.length && /[A-Za-z0-9_]/.test(line[j])) j++;
+        const word = line.slice(i, j);
+        const lower = word.toLowerCase();
+        if (SQL_KEYWORDS.has(lower)) {
+          pushToken(tokens, 'keyword', word);
+        } else if (SQL_TYPES.has(lower)) {
+          pushToken(tokens, 'type', word);
+        } else if (line[j] === '(') {
+          pushToken(tokens, 'method', word);
+        } else {
+          pushToken(tokens, 'plain', word);
+        }
+        i = j;
+        continue;
+      }
+
+      if (isDigit(ch) && (i === 0 || !/[A-Za-z_]/.test(line[i - 1]))) {
+        const end = readNumber(line, i);
+        pushToken(tokens, 'number', line.slice(i, end));
+        i = end;
+        continue;
+      }
+
+      if ('=<>!+-*/%,;().'.includes(ch)) {
+        pushToken(tokens, 'operator', ch);
+        i++;
+        continue;
+      }
+
+      pushToken(tokens, 'plain', ch);
+      i++;
+    }
+  });
+
+  return tokens;
+}
+
 /**
  * Pure, safe tokenizer returning typed tokens for React rendering (no innerHTML).
  */
 export function tokenizeCode(code: string, language: string): CodeToken[] {
   const lang = language.toLowerCase();
   if (lang === 'java') return tokenizeJava(code);
+  if (lang === 'sql') return tokenizeSql(code);
   if (lang === 'bash' || lang === 'sh' || lang === 'shell') return tokenizeBash(code);
   if (lang === 'text' || lang === 'jshell') return tokenizeJava(code);
   return [{ type: 'plain', value: code }];

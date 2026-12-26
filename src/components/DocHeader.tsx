@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import {
+  ArrowRight,
   BookOpen,
-  ChevronRight,
   Menu,
   Moon,
   PanelLeft,
@@ -12,11 +12,14 @@ import {
   X,
 } from 'lucide-react';
 import type { AppearanceMode, RoadmapChapter, RoadmapPart } from '../types/notes';
-import { getShortPartTitle, type RoadmapSearchHit } from '../utils/roadmapNavigation';
+import type { RoadmapTrackConfig, RoadmapTrackId } from '../data/roadmaps/registry';
+import type { RoadmapSearchHit } from '../utils/roadmapNavigation';
 import type { TransitionOrigin } from '../utils/themeTransition';
 
 interface DocHeaderProps {
   appearance: AppearanceMode;
+  tracks: RoadmapTrackConfig[];
+  activeTrack: RoadmapTrackConfig;
   selectedPart: RoadmapPart | null;
   selectedLessonChapter: RoadmapChapter | null;
   activeThemeName: string;
@@ -26,6 +29,7 @@ interface DocHeaderProps {
   searchHits: RoadmapSearchHit[];
   chaptersWithLessons: ReadonlySet<string>;
   readingProgress: number | null;
+  onSelectTrack: (trackId: RoadmapTrackId) => void;
   onResetTop: () => void;
   onOpenPart: (partId: string) => void;
   onSelectChapterFromSearch: (chapterId: string, partId: string) => void;
@@ -39,8 +43,8 @@ interface DocHeaderProps {
 
 export function DocHeader({
   appearance,
-  selectedPart,
-  selectedLessonChapter,
+  tracks,
+  activeTrack,
   activeThemeName,
   showLeftSidebar,
   showRightToc,
@@ -48,8 +52,8 @@ export function DocHeader({
   searchHits,
   chaptersWithLessons,
   readingProgress,
+  onSelectTrack,
   onResetTop,
-  onOpenPart,
   onSelectChapterFromSearch,
   onSearchChange,
   onToggleLeftSidebar,
@@ -61,7 +65,16 @@ export function DocHeader({
   const [searchOpen, setSearchOpen] = useState(false);
   const searchBoxRef = useRef<HTMLDivElement>(null);
   const searchInputRef = useRef<HTMLInputElement>(null);
+  const activeTrackBtnRef = useRef<HTMLButtonElement | null>(null);
   const isDark = appearance === 'dark';
+
+  useEffect(() => {
+    activeTrackBtnRef.current?.scrollIntoView({
+      inline: 'nearest',
+      block: 'nearest',
+      behavior: 'smooth',
+    });
+  }, [activeTrack.id]);
 
   useEffect(() => {
     const onDocClick = (e: MouseEvent) => {
@@ -133,8 +146,8 @@ export function DocHeader({
               onSearchChange(e.target.value);
               setSearchOpen(true);
             }}
-            placeholder="Search Java chapters and topics..."
-            aria-label="Search Java chapters and topics"
+            placeholder={`Search ${activeTrack.navLabel} chapters and topics...`}
+            aria-label={`Search ${activeTrack.navLabel} chapters and topics`}
             className="w-full h-9 pl-10 pr-14 text-sm text-[var(--text-primary)] placeholder:text-[var(--text-muted)] border theme-input"
             style={{ borderRadius: '9999px' }}
           />
@@ -271,63 +284,52 @@ export function DocHeader({
         </div>
       </div>
 
-      {/* Row 2: Clean Breadcrumb Navigation & Theme Trigger */}
+      {/* Row 2: Full-Stack Java Learning Sequence Nav Bar */}
       <nav
-        aria-label="Breadcrumb navigation"
-        className="h-10 px-4 sm:px-6 flex items-center justify-between gap-4 overflow-hidden"
+        aria-label="Full-stack Java learning sequence"
+        className="h-10 px-4 sm:px-6 flex items-center justify-between gap-3 overflow-hidden"
       >
-        <div className="flex items-center gap-1.5 min-w-0 h-full">
-          <button
-            type="button"
-            onClick={onResetTop}
-            className={`relative h-full flex items-center text-[13px] whitespace-nowrap shrink-0 cursor-pointer transition-colors ${
-              !selectedPart
-                ? 'font-semibold text-[var(--text-primary)]'
-                : 'font-medium text-[var(--text-muted)] hover:text-[var(--text-primary)]'
-            }`}
-          >
-            Java
-          </button>
-
-          {selectedPart && (
-            <>
-              <ChevronRight
-                className="w-3.5 h-3.5 text-[var(--text-muted)] shrink-0"
-                aria-hidden="true"
-              />
-              <button
-                type="button"
-                onClick={() => onOpenPart(selectedPart.id)}
-                className={`relative h-full flex items-center text-[13px] cursor-pointer transition-colors truncate min-w-0 ${
-                  !selectedLessonChapter
-                    ? 'font-semibold text-[var(--text-primary)]'
-                    : 'font-medium text-[var(--text-muted)] hover:text-[var(--text-primary)]'
-                }`}
-              >
-                <span className="truncate">{getShortPartTitle(selectedPart)}</span>
-              </button>
-            </>
-          )}
-
-          {selectedLessonChapter && (
-            <>
-              <ChevronRight
-                className="w-3.5 h-3.5 text-[var(--text-muted)] shrink-0 hidden sm:block"
-                aria-hidden="true"
-              />
-              <span className="relative hidden sm:flex h-full items-center text-[13px] font-semibold text-[var(--text-primary)] truncate min-w-0">
-                <span className="truncate">
-                  {selectedLessonChapter.number}. {selectedLessonChapter.title}
-                </span>
-              </span>
-            </>
-          )}
+        <div className="flex items-center gap-0.5 min-w-0 flex-1 overflow-x-auto h-full [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+          {tracks.map((track, idx) => {
+            const isActive = track.id === activeTrack.id;
+            return (
+              <div key={track.id} className="flex items-center shrink-0 h-full">
+                <button
+                  ref={isActive ? activeTrackBtnRef : null}
+                  type="button"
+                  aria-current={isActive ? 'page' : undefined}
+                  onClick={() => {
+                    if (isActive) {
+                      onResetTop();
+                    } else {
+                      onSelectTrack(track.id);
+                    }
+                  }}
+                  title={track.title}
+                  className={`relative px-2 py-1 text-[12px] whitespace-nowrap shrink-0 cursor-pointer transition-colors ${
+                    isActive
+                      ? 'font-semibold text-[var(--accent)] bg-[var(--accent-soft)]'
+                      : 'font-medium text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-surface-hover)]'
+                  }`}
+                  style={{ borderRadius: 'var(--radius-control)' }}
+                >
+                  {track.navLabel}
+                </button>
+                {idx < tracks.length - 1 && (
+                  <ArrowRight
+                    className="w-3 h-3 mx-0.5 text-[var(--text-muted)] opacity-45 shrink-0"
+                    aria-hidden="true"
+                  />
+                )}
+              </div>
+            );
+          })}
         </div>
 
         <button
           type="button"
           onClick={onOpenSettings}
-          className="px-2.5 py-1 text-[12px] font-medium whitespace-nowrap shrink-0 cursor-pointer theme-btn-secondary"
+          className="px-2.5 py-1 text-[12px] font-medium whitespace-nowrap shrink-0 cursor-pointer theme-btn-secondary hidden sm:inline-flex"
         >
           Theme: {activeThemeName}
         </button>

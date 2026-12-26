@@ -5487,6 +5487,263 @@ function FfmArenaLifecycleDiagram() {
   );
 }
 
+/* 53. SQL Keys Hierarchy (Interactive) */
+type SqlKeyId = 'superkey' | 'candidate' | 'primary' | 'alternate' | 'foreign';
+
+const SQL_KEYS_INFO: Record<SqlKeyId, { label: string; cols: string; rule: string; example: string }> = {
+  superkey: {
+    label: 'Superkey',
+    cols: '{id}, {email}, {id, email}, {id, name}',
+    rule: 'ANY column set that uniquely identifies every row (assuming email & phone are UNIQUE + NOT NULL) — may include redundant columns.',
+    example: '{id, name} uniquely identifies a row, though name is redundant.',
+  },
+  candidate: {
+    label: 'Candidate Key',
+    cols: '{id}, {email}, {phone}',
+    rule: 'A MINIMAL superkey (assuming email & phone are UNIQUE + NOT NULL) — removing any column breaks uniqueness!',
+    example: 'Both id and email are minimal unique identifiers.',
+  },
+  primary: {
+    label: 'Primary Key (PK)',
+    cols: 'id (surrogate BIGINT / UUIDv7)',
+    rule: 'The ONE candidate key chosen as row identity (unique + NOT NULL). Syntax: IDENTITY (PG/MSSQL), AUTO_INCREMENT (MySQL), INTEGER PRIMARY KEY (SQLite).',
+    example: 'Prefer immutable surrogate IDs so renames never cascade across foreign keys.',
+  },
+  alternate: {
+    label: 'Alternate Key (UNIQUE)',
+    cols: 'email, phone',
+    rule: 'Candidate keys NOT chosen as PK — still enforced with UNIQUE + NOT NULL constraints.',
+    example: 'email stays UNIQUE so two accounts can never register the same address.',
+  },
+  foreign: {
+    label: 'Foreign Key (FK)',
+    cols: 'orders.user_id → users.id (or self-ref)',
+    rule: 'References a PK/UNIQUE key in another table (or the same table!) for referential integrity. Nullable FKs pass validation.',
+    example: 'Rejects any non-NULL order.user_id that does not exist in users.',
+  },
+};
+
+function SqlKeysHierarchyDiagram() {
+  const [selected, setSelected] = useState<SqlKeyId>('primary');
+  const k = SQL_KEYS_INFO[selected];
+
+  return (
+    <div className="space-y-4">
+      <div className="flex flex-wrap items-center gap-1.5">
+        {(Object.keys(SQL_KEYS_INFO) as SqlKeyId[]).map((id) => {
+          const active = id === selected;
+          return (
+            <button
+              key={id}
+              type="button"
+              aria-pressed={active}
+              onClick={() => setSelected(id)}
+              className={`px-2.5 py-1 text-[12px] font-medium cursor-pointer transition-all ${
+                active ? 'theme-btn-primary' : 'theme-btn-secondary'
+              }`}
+            >
+              {SQL_KEYS_INFO[id].label}
+            </button>
+          );
+        })}
+      </div>
+
+      <div
+        key={selected}
+        className="p-4 border space-y-2 animate-answer-in"
+        style={{ backgroundColor: 'var(--bg-code)', borderColor: 'var(--border-subtle)', borderRadius: 'var(--radius-card)' }}
+      >
+        <div className="font-mono-tabular text-[11px] text-[var(--text-muted)]">
+          Hierarchy: Superkey ⊇ Candidate Key = &#123;Primary Key&#125; ∪ &#123;Alternate Keys&#125;
+        </div>
+        <div className="font-mono-tabular text-[12px]" style={{ color: 'var(--accent)' }}>
+          {k.label} · <code>{k.cols}</code>
+        </div>
+        <p className="text-[12.5px] text-[var(--text-primary)] leading-relaxed">{k.rule}</p>
+        <p className="text-[12px] text-[var(--text-secondary)] leading-relaxed">
+          <strong>Example:</strong> {k.example}
+        </p>
+      </div>
+    </div>
+  );
+}
+
+/* 54. SQL Normalization 1NF → 2NF → 3NF → BCNF (Interactive) */
+type NormStepId = 'raw' | '1nf' | '2nf' | '3nf' | 'bcnf';
+
+const NORM_STEPS: Record<NormStepId, { label: string; tables: string[]; problem: string; fix: string }> = {
+  raw: {
+    label: '0NF (Raw)',
+    tables: ['orders_raw(order_id, customer_id, customer_name, customer_zip, customer_city, items_csv="Pen:10,Book:50")'],
+    problem: 'Repeating comma-separated values ("Pen:10,Book:50"), duplicated customer/city/zip, and update anomalies.',
+    fix: 'Break into atomic single values per cell to reach 1NF.',
+  },
+  '1nf': {
+    label: '1NF (Atomic)',
+    tables: ['order_items(order_id, product_id, qty, unit_price, customer_id, customer_name, customer_zip, customer_city)'],
+    problem: 'Candidate key (order_id, product_id), yet customer_* depend ONLY on order_id (partial dependency!).',
+    fix: 'Move attributes depending on part of any candidate key into their own table (→ 2NF).',
+  },
+  '2nf': {
+    label: '2NF (No Partial)',
+    tables: [
+      'orders(order_id, customer_id, customer_name, customer_zip, customer_city)',
+      'order_items(order_id, product_id, qty, unit_price)',
+    ],
+    problem: 'customer_city depends on customer_zip, which depends on customer_id (transitive dependency!).',
+    fix: 'Move non-key → non-key dependencies into separate tables (→ 3NF).',
+  },
+  '3nf': {
+    label: '3NF (No Transitive)',
+    tables: [
+      'customers(customer_id, customer_name, customer_zip)',
+      'zip_codes(customer_zip, customer_city)',
+      'orders(order_id, customer_id)',
+      'order_items(order_id, product_id, qty, unit_price)',
+    ],
+    problem: 'Covers 95% of OLTP schemas! Edge case: a determinant X that is NOT a superkey, even when Y is prime.',
+    fix: 'Ensure EVERY non-trivial FD X → Y has a superkey on the left side (→ BCNF). Keep unit_price as an intentional checkout snapshot!',
+  },
+  bcnf: {
+    label: 'BCNF (Strict)',
+    tables: [
+      'Example: tutoring(student, subject, tutor) with FDs: (student, subject) → tutor AND tutor → subject',
+      'Split → tutors(tutor, subject) + student_tutors(student, tutor)',
+    ],
+    problem: 'Candidate keys are (student, subject) & (student, tutor), so tutor → subject passes 3NF (subject is prime!) yet fails BCNF.',
+    fix: 'Split tutor → subject into its own table (lossless-join, though (student, subject) → tutor spans tables).',
+  },
+};
+
+function SqlNormalizationStepsDiagram() {
+  const [step, setStep] = useState<NormStepId>('raw');
+  const n = NORM_STEPS[step];
+
+  return (
+    <div className="space-y-4">
+      <div className="flex flex-wrap items-center gap-1.5">
+        {(Object.keys(NORM_STEPS) as NormStepId[]).map((id) => {
+          const active = id === step;
+          return (
+            <button
+              key={id}
+              type="button"
+              aria-pressed={active}
+              onClick={() => setStep(id)}
+              className={`px-2.5 py-1 text-[12px] font-mono-tabular font-medium cursor-pointer transition-all ${
+                active ? 'theme-btn-primary' : 'theme-btn-secondary'
+              }`}
+            >
+              {NORM_STEPS[id].label}
+            </button>
+          );
+        })}
+      </div>
+
+      <div
+        key={step}
+        className="p-4 border space-y-2.5 animate-answer-in"
+        style={{
+          backgroundColor: step === 'raw' ? 'var(--bg-code)' : 'var(--accent-soft)',
+          borderColor: step === 'raw' ? 'var(--border-strong)' : 'var(--accent)',
+          borderRadius: 'var(--radius-card)',
+        }}
+      >
+        <div className="space-y-1 font-mono-tabular text-[11.5px] text-[var(--text-primary)]">
+          {n.tables.map((t) => (
+            <div
+              key={t}
+              className="px-2.5 py-1.5 border"
+              style={{ backgroundColor: 'var(--bg-surface)', borderColor: 'var(--border-subtle)', borderRadius: 'var(--radius-control)' }}
+            >
+              {t}
+            </div>
+          ))}
+        </div>
+        <p className="text-[12px] text-[var(--text-secondary)]"><strong>Watch for:</strong> {n.problem}</p>
+        <p className="text-[12px] text-[var(--text-primary)]"><strong>Action:</strong> {n.fix}</p>
+      </div>
+    </div>
+  );
+}
+
+/* 55. Foreign Key ON DELETE Actions Simulator (Interactive) */
+type FkActionId = 'restrict' | 'cascade' | 'set-null' | 'set-default';
+
+const FK_ACTIONS: Record<FkActionId, { label: string; outcome: string; childRow: string; useWhen: string }> = {
+  restrict: {
+    label: 'RESTRICT / NO ACTION',
+    outcome: 'DELETE FROM users WHERE id = 1 → FAILS with FK violation! (NO ACTION is deferrable in PG/ANSI; RESTRICT is always immediate.)',
+    childRow: 'invoices(id=10, user_id=1) — untouched & protected',
+    useWhen: 'Financial records, invoices, audit logs — never accidentally wipe invoices when deleting a user!',
+  },
+  cascade: {
+    label: 'CASCADE',
+    outcome: 'DELETE FROM users WHERE id = 1 → SUCCEEDS and automatically deletes all matching child rows.',
+    childRow: 'sessions(tok="abc", user_id=1) — DELETED automatically!',
+    useWhen: 'Strictly owned ephemeral/dependent rows (sessions, draft items, post tags) — avoid on invoices/orders!',
+  },
+  'set-null': {
+    label: 'SET NULL',
+    outcome: 'DELETE FROM users WHERE id = 1 → SUCCEEDS; sets child FK column to NULL (column must allow NULL!).',
+    childRow: 'tickets(id=10, assigned_to=NULL) — kept unlinked / anonymized',
+    useWhen: 'Optional references (e.g., tickets.assigned_to when an employee leaves).',
+  },
+  'set-default': {
+    label: 'SET DEFAULT',
+    outcome: 'DELETE FROM users WHERE id = 1 → sets child FK to its DEFAULT (PG/SQLite/MSSQL; rejected by MySQL InnoDB!).',
+    childRow: 'tickets(id=10, assigned_to=<default_id>) — reassigned',
+    useWhen: 'Reassigning records to a sentinel "unassigned" parent row.',
+  },
+};
+
+function SqlFkActionsDiagram() {
+  const [action, setAction] = useState<FkActionId>('restrict');
+  const f = FK_ACTIONS[action];
+
+  return (
+    <div className="space-y-4">
+      <div className="flex flex-wrap items-center gap-1.5">
+        {(Object.keys(FK_ACTIONS) as FkActionId[]).map((id) => {
+          const active = id === action;
+          return (
+            <button
+              key={id}
+              type="button"
+              aria-pressed={active}
+              onClick={() => setAction(id)}
+              className={`px-2.5 py-1 text-[11.5px] font-mono-tabular font-medium cursor-pointer transition-all ${
+                active ? 'theme-btn-primary' : 'theme-btn-secondary'
+              }`}
+            >
+              {FK_ACTIONS[id].label}
+            </button>
+          );
+        })}
+      </div>
+
+      <div
+        key={action}
+        className="p-4 border space-y-2 animate-answer-in"
+        style={{ backgroundColor: 'var(--bg-code)', borderColor: 'var(--border-subtle)', borderRadius: 'var(--radius-card)' }}
+      >
+        <div className="font-mono-tabular text-[12px]" style={{ color: action === 'cascade' ? 'var(--code-keyword)' : 'var(--accent)' }}>
+          {f.outcome}
+        </div>
+        <div className="font-mono-tabular text-[12px] text-[var(--text-primary)]">
+          Child state: <code>{f.childRow}</code>
+        </div>
+        <p className="text-[12px] text-[var(--text-secondary)] leading-relaxed">
+          <strong>Best for:</strong> {f.useWhen}
+        </p>
+        <p className="text-[11px] text-[var(--text-muted)]">
+          SQLite note: FKs are disabled per connection unless <code>PRAGMA foreign_keys = ON;</code> is set.
+        </p>
+      </div>
+    </div>
+  );
+}
+
 export function VisualDiagram({ variant, title, caption }: VisualDiagramProps) {
   let content: React.ReactNode;
   let badge: string | undefined;
@@ -5699,6 +5956,18 @@ export function VisualDiagram({ variant, title, caption }: VisualDiagramProps) {
     case 'ffm-arena-lifecycle':
       badge = 'FFM API (22+)';
       content = <FfmArenaLifecycleDiagram />;
+      break;
+    case 'sql-keys-hierarchy':
+      badge = 'Interactive SQL';
+      content = <SqlKeysHierarchyDiagram />;
+      break;
+    case 'sql-normalization-steps':
+      badge = 'Interactive 1NF–BCNF';
+      content = <SqlNormalizationStepsDiagram />;
+      break;
+    case 'sql-fk-actions':
+      badge = 'Interactive FK';
+      content = <SqlFkActionsDiagram />;
       break;
     default:
       return null;

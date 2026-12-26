@@ -1,10 +1,17 @@
-import { ArrowRight } from 'lucide-react';
+import { ArrowLeft, ArrowRight } from 'lucide-react';
 import type { FontScale, ReadingWidth, RoadmapPart } from '../types/notes';
+import type { RoadmapTrackConfig } from '../data/roadmaps/registry';
 import { getPartStats, getShortPartTitle } from '../utils/roadmapNavigation';
+import { RichInlineText } from './RichInlineText';
 
 type LevelFilter = 'All' | 'Core' | 'Intermediate' | 'Advanced' | 'Modern';
 
 interface JavaRoadmapViewProps {
+  activeTrack: RoadmapTrackConfig;
+  trackIndex: number;
+  totalTracks: number;
+  prevTrack: RoadmapTrackConfig | null;
+  nextTrack: RoadmapTrackConfig | null;
   parts: RoadmapPart[];
   totalParts: number;
   totalChapters: number;
@@ -13,6 +20,7 @@ interface JavaRoadmapViewProps {
   levelFilter: LevelFilter;
   fontScale: FontScale;
   readingWidth: ReadingWidth;
+  onSelectTrack: (trackId: RoadmapTrackConfig['id']) => void;
   onChangeLevel: (level: LevelFilter) => void;
   onOpenPart: (partId: string) => void;
   onStartChapterOne: () => void;
@@ -21,6 +29,11 @@ interface JavaRoadmapViewProps {
 const LEVELS: LevelFilter[] = ['All', 'Core', 'Intermediate', 'Advanced', 'Modern'];
 
 export function JavaRoadmapView({
+  activeTrack,
+  trackIndex,
+  totalTracks,
+  prevTrack,
+  nextTrack,
   parts,
   totalParts,
   totalChapters,
@@ -29,10 +42,15 @@ export function JavaRoadmapView({
   levelFilter,
   fontScale,
   readingWidth,
+  onSelectTrack,
   onChangeLevel,
   onOpenPart,
   onStartChapterOne,
 }: JavaRoadmapViewProps) {
+  const partsWithLessonsCount = parts.filter((p) =>
+    p.chapters.some((ch) => chaptersWithLessons.has(ch.id))
+  ).length;
+  const focusGuide = activeTrack.focusGuide;
   const measureClass =
     readingWidth === 'focused'
       ? 'max-w-[740px]'
@@ -64,15 +82,20 @@ export function JavaRoadmapView({
       >
         <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-5">
           <div className="space-y-2.5 min-w-0">
+            <div className="text-[12px] font-mono-tabular font-semibold text-[var(--accent)]">
+              Step {String(trackIndex + 1).padStart(2, '0')} of {totalTracks}
+            </div>
+
             <h1
               className="font-display text-[34px] sm:text-[42px] font-semibold leading-[1.1] text-[var(--text-primary)]"
               style={{ textWrap: 'balance' }}
             >
-              Java Notes &amp; Roadmap
+              {activeTrack.title}
             </h1>
 
             <p className="text-[13px] font-mono-tabular text-[var(--text-muted)]">
-              {totalParts} chapters · {totalChapters} sub-chapters · {totalSubtopics} topics · Java 8–25 LTS
+              {totalParts} parts · {totalChapters} sub-chapters · {totalSubtopics} topics ·{' '}
+              {activeTrack.tagline}
             </p>
           </div>
 
@@ -81,7 +104,7 @@ export function JavaRoadmapView({
             onClick={onStartChapterOne}
             className="px-4 py-2 text-[13px] font-semibold inline-flex items-center justify-center gap-2 cursor-pointer theme-btn-primary whitespace-nowrap shrink-0 self-start sm:self-auto"
           >
-            <span>Read Chapter 01</span>
+            <span>{partsWithLessonsCount > 0 ? 'Read Part 01' : 'Open Part 01'}</span>
             <ArrowRight className="w-4 h-4" />
           </button>
         </div>
@@ -131,13 +154,62 @@ export function JavaRoadmapView({
         </div>
       </header>
 
+      {/* Focus vs Avoid quick guide per track */}
+      {focusGuide && levelFilter === 'All' && (
+        <section
+          aria-label="What to focus on and what to avoid"
+          className="mt-7 grid grid-cols-1 md:grid-cols-2 gap-4"
+        >
+          <div
+            className="p-4 border space-y-2"
+            style={{
+              backgroundColor: 'var(--accent-soft)',
+              borderColor: 'var(--accent)',
+              borderRadius: 'var(--radius-card)',
+            }}
+          >
+            <h2 className="text-[12.5px] font-semibold text-[var(--accent)]">
+              Focus First (Highest ROI)
+            </h2>
+            <ul className="space-y-1 text-[12.5px] text-[var(--text-primary)] list-disc pl-4 leading-relaxed">
+              {focusGuide.focusFirst.map((item) => (
+                <li key={item}><RichInlineText text={item} /></li>
+              ))}
+            </ul>
+            <p className="pt-1 text-[11.5px] text-[var(--text-secondary)]">
+              <strong>Next:</strong> <RichInlineText text={focusGuide.learnNext.join(' · ')} />
+            </p>
+          </div>
+
+          <div
+            className="p-4 border space-y-2"
+            style={{
+              backgroundColor: 'var(--bg-code)',
+              borderColor: 'var(--border-strong)',
+              borderRadius: 'var(--radius-card)',
+            }}
+          >
+            <h2 className="text-[12.5px] font-semibold text-[var(--code-keyword)]">
+              Avoid / Skip Early
+            </h2>
+            <ul className="space-y-1 text-[12.5px] text-[var(--text-secondary)] list-disc pl-4 leading-relaxed">
+              {focusGuide.avoid.map((item) => (
+                <li key={item}><RichInlineText text={item} /></li>
+              ))}
+            </ul>
+          </div>
+        </section>
+      )}
+
       {/* Curriculum Chapter Grid */}
-      <section className="mt-8" aria-label="Java curriculum chapters">
+      <section className="mt-8" aria-label={`${activeTrack.navLabel} roadmap parts`}>
         <div className="mb-4 flex items-baseline justify-between gap-4">
           <h2 className="text-[13px] font-medium text-[var(--text-muted)]">
             {levelFilter === 'All'
-              ? 'Chapters 01–03 contain full detailed lessons. Chapters 04–15 are structured outlines.'
-              : `${levelFilter} chapters (${parts.length})`}
+              ? partsWithLessonsCount > 0
+                ? `${partsWithLessonsCount} of ${totalParts} parts contain full detailed lessons. Remaining parts are structured outlines.`
+                : `${totalParts} structured parts (${totalChapters} sub-chapters · ${totalSubtopics} topics) — ordered for ${activeTrack.navLabel} mastery.`
+              : `${levelFilter} parts (${parts.length})`}
           </h2>
         </div>
 
@@ -210,6 +282,38 @@ export function JavaRoadmapView({
             );
           })}
         </div>
+
+        {/* Previous / Next navigation across the 16-track sequence */}
+        {(prevTrack || nextTrack) && (
+          <div
+            className="mt-8 pt-6 border-t flex flex-wrap items-center justify-between gap-3"
+            style={{ borderColor: 'var(--border-subtle)' }}
+          >
+            {prevTrack ? (
+              <button
+                type="button"
+                onClick={() => onSelectTrack(prevTrack.id)}
+                className="px-4 py-2 text-[13px] font-medium inline-flex items-center gap-2 cursor-pointer theme-btn-secondary"
+              >
+                <ArrowLeft className="w-4 h-4" />
+                <span>Previous: {prevTrack.navLabel}</span>
+              </button>
+            ) : (
+              <span />
+            )}
+
+            {nextTrack && (
+              <button
+                type="button"
+                onClick={() => onSelectTrack(nextTrack.id)}
+                className="px-4 py-2 text-[13px] font-semibold inline-flex items-center gap-2 cursor-pointer theme-btn-secondary"
+              >
+                <span>Next: {nextTrack.navLabel}</span>
+                <ArrowRight className="w-4 h-4" />
+              </button>
+            )}
+          </div>
+        )}
       </section>
     </article>
   );

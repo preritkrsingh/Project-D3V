@@ -1,40 +1,41 @@
 import { useMemo, useState } from 'react';
 import { ChevronDown, ChevronRight, Search, X } from 'lucide-react';
 import type { RoadmapPart } from '../types/notes';
+import type {
+  CurriculumGroup,
+  RoadmapTrackConfig,
+  RoadmapTrackId,
+} from '../data/roadmaps/registry';
 import { getShortPartTitle } from '../utils/roadmapNavigation';
 
 interface DocsLeftSidebarProps {
+  tracks: RoadmapTrackConfig[];
+  activeTrack: RoadmapTrackConfig;
   parts: RoadmapPart[];
+  groups: CurriculumGroup[];
   selectedPartId: string | null;
   activeChapterId: string | null;
   chaptersWithLessons: ReadonlySet<string>;
   visibleDesktop: boolean;
   mobileOpen: boolean;
+  onSwitchTrack: (track: RoadmapTrackId) => void;
   onSelectOverview: () => void;
   onSelectPart: (partId: string) => void;
   onSelectChapter: (chapterId: string, partId: string) => void;
   onCloseMobile: () => void;
 }
 
-interface CurriculumGroup {
-  label: string;
-  partNumbers: number[];
-}
-
-const CURRICULUM_GROUPS: CurriculumGroup[] = [
-  { label: 'Core language', partNumbers: [1, 2, 3, 4, 5, 6] },
-  { label: 'Data & functional', partNumbers: [7, 8, 9] },
-  { label: 'Concurrency & runtime', partNumbers: [10, 11, 12] },
-  { label: 'Systems & practice', partNumbers: [13, 14, 15] },
-];
-
 export function DocsLeftSidebar({
+  tracks,
+  activeTrack,
   parts,
+  groups,
   selectedPartId,
   activeChapterId,
   chaptersWithLessons,
   visibleDesktop,
   mobileOpen,
+  onSwitchTrack,
   onSelectOverview,
   onSelectPart,
   onSelectChapter,
@@ -60,7 +61,7 @@ export function DocsLeftSidebar({
   };
 
   const groupedParts = useMemo(() => {
-    return CURRICULUM_GROUPS.map((group) => {
+    return groups.map((group) => {
       const items = parts
         .filter((p) => group.partNumbers.includes(p.partNumber))
         .map((part) => {
@@ -86,7 +87,7 @@ export function DocsLeftSidebar({
 
       return { label: group.label, items };
     }).filter((g) => g.items.length > 0);
-  }, [parts, trimmedQuery]);
+  }, [groups, parts, trimmedQuery]);
 
   const handleOpenPart = (partId: string) => {
     onSelectPart(partId);
@@ -113,7 +114,7 @@ export function DocsLeftSidebar({
         style={{ borderColor: 'var(--border-subtle)' }}
       >
         <span className="font-display text-sm font-semibold text-[var(--text-primary)]">
-          Java curriculum
+          {activeTrack.navLabel} roadmap
         </span>
         <button
           type="button"
@@ -130,6 +131,26 @@ export function DocsLeftSidebar({
         className="px-3.5 pt-3.5 pb-3 border-b space-y-2.5 shrink-0"
         style={{ borderColor: 'var(--border-subtle)' }}
       >
+        <label className="block">
+          <span className="sr-only">Switch technology roadmap</span>
+          <select
+            value={activeTrack.id}
+            onChange={(e) => {
+              onSwitchTrack(e.target.value as RoadmapTrackId);
+              onCloseMobile();
+            }}
+            aria-label="Switch technology roadmap"
+            className="w-full h-8 px-2.5 text-[12px] font-medium text-[var(--text-primary)] border theme-input cursor-pointer"
+            style={{ borderRadius: 'var(--radius-control)' }}
+          >
+            {tracks.map((t, i) => (
+              <option key={t.id} value={t.id}>
+                {i + 1}. {t.navLabel} ({t.parts.length} parts)
+              </option>
+            ))}
+          </select>
+        </label>
+
         <div className="relative">
           <Search
             className="w-3.5 h-3.5 absolute left-2.5 top-1/2 -translate-y-1/2 text-[var(--text-muted)] pointer-events-none"

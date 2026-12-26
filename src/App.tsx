@@ -1,9 +1,13 @@
 import { useEffect, useMemo, useState } from 'react';
-import { JAVA_ROADMAP } from './data/javaRoadmap';
 import {
-  CHAPTER_IDS_WITH_LESSONS,
-  getLessonByChapterId,
-} from './data/chapter1Lessons';
+  ROADMAP_TRACKS,
+  getTrackById,
+  type RoadmapTrackId,
+} from './data/roadmaps/registry';
+import {
+  ALL_CHAPTER_IDS_WITH_LESSONS as CHAPTER_IDS_WITH_LESSONS,
+  getAnyLessonByChapterId as getLessonByChapterId,
+} from './data/allLessons';
 import { THEMES } from './data/themes';
 import { useSettings } from './hooks/useSettings';
 import { DocHeader } from './components/DocHeader';
@@ -25,6 +29,7 @@ type LevelFilter = 'All' | 'Core' | 'Intermediate' | 'Advanced' | 'Modern';
 export default function App() {
   const { settings, updateSettings, toggleAppearance, resetSettings } = useSettings();
 
+  const [activeTrack, setActiveTrack] = useState<RoadmapTrackId>('java');
   const [selectedPartId, setSelectedPartId] = useState<string | null>(null);
   const [selectedLessonChapterId, setSelectedLessonChapterId] = useState<string | null>(null);
   const [levelFilter, setLevelFilter] = useState<LevelFilter>('All');
@@ -35,17 +40,27 @@ export default function App() {
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [readingProgress, setReadingProgress] = useState(0);
 
-  const stats = useMemo(() => getRoadmapStats(JAVA_ROADMAP), []);
+  const activeTrackIdx = ROADMAP_TRACKS.findIndex((t) => t.id === activeTrack);
+  const currentTrack = getTrackById(activeTrack);
+  const prevTrack = activeTrackIdx > 0 ? ROADMAP_TRACKS[activeTrackIdx - 1] : null;
+  const nextTrack =
+    activeTrackIdx >= 0 && activeTrackIdx < ROADMAP_TRACKS.length - 1
+      ? ROADMAP_TRACKS[activeTrackIdx + 1]
+      : null;
+  const activeRoadmap = currentTrack.parts;
+  const activeGroups = currentTrack.groups;
+
+  const stats = useMemo(() => getRoadmapStats(activeRoadmap), [activeRoadmap]);
   const activeTheme = THEMES[settings.themeId] ?? THEMES.aurora;
 
   const visibleOverviewParts = useMemo(
-    () => filterPartsByLevel(JAVA_ROADMAP, levelFilter),
-    [levelFilter]
+    () => filterPartsByLevel(activeRoadmap, levelFilter),
+    [activeRoadmap, levelFilter]
   );
 
   const selectedPart = useMemo(
-    () => JAVA_ROADMAP.find((p) => p.id === selectedPartId) ?? null,
-    [selectedPartId]
+    () => activeRoadmap.find((p) => p.id === selectedPartId) ?? null,
+    [activeRoadmap, selectedPartId]
   );
 
   const activeLesson = useMemo(
@@ -80,14 +95,14 @@ export default function App() {
   const neighbors = useMemo(
     () =>
       selectedPart
-        ? getPartNeighbors(JAVA_ROADMAP, selectedPart.id)
+        ? getPartNeighbors(activeRoadmap, selectedPart.id)
         : { prev: null, next: null },
-    [selectedPart]
+    [activeRoadmap, selectedPart]
   );
 
   const searchHits = useMemo(
-    () => searchRoadmap(JAVA_ROADMAP, searchQuery),
-    [searchQuery]
+    () => searchRoadmap(activeRoadmap, searchQuery),
+    [activeRoadmap, searchQuery]
   );
 
   useEffect(() => {
@@ -173,6 +188,17 @@ export default function App() {
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [activeLesson, lessonNeighbors, settingsOpen]);
 
+  const handleSwitchTrack = (track: RoadmapTrackId) => {
+    setActiveTrack(track);
+    setSelectedPartId(null);
+    setSelectedLessonChapterId(null);
+    setLevelFilter('All');
+    setActiveChapterId(null);
+    setSearchQuery('');
+    setActiveAnchorId('overview');
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
   const handleOpenOverview = () => {
     setSelectedPartId(null);
     setSelectedLessonChapterId(null);
@@ -192,12 +218,19 @@ export default function App() {
   };
 
   const handleStartChapterOne = () => {
-    const ch1Part = JAVA_ROADMAP[0];
+    const ch1Part = activeRoadmap[0];
     if (!ch1Part || !ch1Part.chapters[0]) return;
-    setSelectedPartId(ch1Part.id);
-    setSelectedLessonChapterId(ch1Part.chapters[0].id);
-    setActiveChapterId(ch1Part.chapters[0].id);
-    setActiveAnchorId('lesson-top');
+    if (CHAPTER_IDS_WITH_LESSONS.has(ch1Part.chapters[0].id)) {
+      setSelectedPartId(ch1Part.id);
+      setSelectedLessonChapterId(ch1Part.chapters[0].id);
+      setActiveChapterId(ch1Part.chapters[0].id);
+      setActiveAnchorId('lesson-top');
+    } else {
+      setSelectedPartId(ch1Part.id);
+      setSelectedLessonChapterId(null);
+      setActiveChapterId(ch1Part.chapters[0].id);
+      setActiveAnchorId('chapter-overview');
+    }
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
@@ -219,7 +252,7 @@ export default function App() {
     setActiveAnchorId(chapterId);
 
     if (levelFilter !== 'All') {
-      const targetPart = JAVA_ROADMAP.find((p) => p.id === partId);
+      const targetPart = activeRoadmap.find((p) => p.id === partId);
       const match = targetPart?.chapters.find((c) => c.id === chapterId);
       if (!match || match.level !== levelFilter) {
         setLevelFilter('All');
@@ -268,6 +301,8 @@ export default function App() {
     <div className="min-h-screen flex flex-col">
       <DocHeader
         appearance={settings.appearance}
+        tracks={ROADMAP_TRACKS}
+        activeTrack={currentTrack}
         selectedPart={selectedPart}
         selectedLessonChapter={activeLesson ? selectedLessonChapter : null}
         activeThemeName={activeTheme.name}
@@ -277,6 +312,7 @@ export default function App() {
         searchHits={searchHits}
         chaptersWithLessons={CHAPTER_IDS_WITH_LESSONS}
         readingProgress={activeLesson ? readingProgress : null}
+        onSelectTrack={handleSwitchTrack}
         onResetTop={handleOpenOverview}
         onOpenPart={handleOpenPart}
         onSelectChapterFromSearch={handleSelectChapter}
@@ -294,12 +330,16 @@ export default function App() {
 
       <div className="flex-1 flex min-w-0">
         <DocsLeftSidebar
-          parts={JAVA_ROADMAP}
+          tracks={ROADMAP_TRACKS}
+          activeTrack={currentTrack}
+          parts={activeRoadmap}
+          groups={activeGroups}
           selectedPartId={selectedPartId}
           activeChapterId={activeChapterId}
           chaptersWithLessons={CHAPTER_IDS_WITH_LESSONS}
           visibleDesktop={settings.showLeftSidebar}
           mobileOpen={mobileMenuOpen}
+          onSwitchTrack={handleSwitchTrack}
           onSelectOverview={handleOpenOverview}
           onSelectPart={handleOpenPart}
           onSelectChapter={handleSelectChapter}
@@ -340,7 +380,12 @@ export default function App() {
             />
           ) : (
             <JavaRoadmapView
-              key="roadmap-overview"
+              key={`roadmap-overview-${activeTrack}`}
+              activeTrack={currentTrack}
+              trackIndex={activeTrackIdx}
+              totalTracks={ROADMAP_TRACKS.length}
+              prevTrack={prevTrack}
+              nextTrack={nextTrack}
               parts={visibleOverviewParts}
               totalParts={stats.partCount}
               totalChapters={stats.chapterCount}
@@ -349,6 +394,7 @@ export default function App() {
               levelFilter={levelFilter}
               fontScale={settings.fontScale}
               readingWidth={settings.readingWidth}
+              onSelectTrack={handleSwitchTrack}
               onChangeLevel={setLevelFilter}
               onOpenPart={handleOpenPart}
               onStartChapterOne={handleStartChapterOne}
@@ -357,7 +403,7 @@ export default function App() {
         </main>
 
         <DocsRightToc
-          parts={JAVA_ROADMAP}
+          parts={activeRoadmap}
           selectedPart={selectedPart}
           lessonHeadings={lessonHeadings}
           activeAnchorId={activeAnchorId}

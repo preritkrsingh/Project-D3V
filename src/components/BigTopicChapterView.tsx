@@ -1,6 +1,6 @@
 import { ArrowLeft, ArrowRight, ChevronLeft } from 'lucide-react';
 import type { FontScale, ReadingWidth, RoadmapPart } from '../types/notes';
-import { getLessonByChapterId } from '../data/chapter1Lessons';
+import { getAnyLessonByChapterId as getLessonByChapterId } from '../data/allLessons';
 import { getPartStats, getShortPartTitle } from '../utils/roadmapNavigation';
 
 type LevelFilter = 'All' | 'Core' | 'Intermediate' | 'Advanced' | 'Modern';

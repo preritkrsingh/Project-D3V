@@ -83,7 +83,10 @@ export type DiagramVariant =
   | 'gc-collector-matrix'
   | 'annotation-retention-pipeline'
   | 'proxy-vs-handles-matrix'
-  | 'ffm-arena-lifecycle';
+  | 'ffm-arena-lifecycle'
+  | 'sql-keys-hierarchy'
+  | 'sql-normalization-steps'
+  | 'sql-fk-actions';
 
 export type LessonBlock =
   | { type: 'heading'; id: string; text: string }
